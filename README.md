@@ -1,5 +1,5 @@
 # Inventory & Order Management API
-Бекенд складу й замовлень на Node.js + TypeScript (Fastify, Prisma, Jest).
+Бекенд складу й замовлень на Node.js + TypeScript (Fastify, Prisma, Vitest).
 
 - [Захист роботи (DEFENSE)](./DEFENSE.md)
 - [Специфікація та ER-діаграма (spec.md)](./spec.md)
