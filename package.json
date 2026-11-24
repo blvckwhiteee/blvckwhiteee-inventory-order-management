@@ -39,6 +39,7 @@
     "pg": "^8.23.1"
   },
   "allowScripts": {
-    "@parcel/watcher@2.6.0": true
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true
   }
 }
