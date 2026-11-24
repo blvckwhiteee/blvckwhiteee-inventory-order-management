@@ -26,7 +26,7 @@
 * **Чистий прогін після клонування:** `npm ci && npm run check` → `prisma generate` (v7.10.1), `eslint .` (0 помилок), `tsc -p tsconfig.json` (збірка в `dist/`), `vitest run --dir test` (`test/smoke.test.ts` - 1 passed: перевірено `GET /health` → `200 OK` і прокидання `x-trace-id`).
 * **Блокування брудного коміту:** спроба коміту з невикористаною змінною `const unusedVar = 123` заблокована `.husky/pre-commit` (`lint-staged` → `eslint` повернув `@typescript-eslint/no-unused-vars`, `husky - pre-commit script failed (code 1)`).
 * **Інфраструктура:** порт PostgreSQL у `docker-compose.yml` винесено у змінну `${POSTGRES_PORT:-5455}`; fail-fast перевірка БД (`SELECT now()`) виконується перед `app.listen()` (`src/index.ts`).
-* **Версія коду, на якій виконано перевірку** (`git rev-parse --short HEAD`): `80fe50a`.
+* **Версія коду, на якій виконано перевірку** (`git rev-parse --short HEAD`): `11ffb73`.
 
 ## Здача
 
