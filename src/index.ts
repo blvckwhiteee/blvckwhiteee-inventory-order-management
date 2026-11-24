@@ -8,16 +8,15 @@ const pool = new Pool({ connectionString });
 const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
-// ЄДИНЕ оголошення app
 const app = buildApp();
 
 const start = async () => {
   try {
     await prisma.$queryRaw`SELECT now()`;
     app.log.info('Database connection established (Fail-fast check passed).');
-    
+
     await app.listen({ port: 3000 });
-  }  catch (err) {
+  } catch (err) {
     app.log.error({ err }, 'Failed to start server');
     process.exit(1);
   }
