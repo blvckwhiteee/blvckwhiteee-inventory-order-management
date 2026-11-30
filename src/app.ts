@@ -4,6 +4,7 @@ import type { Container } from './container';
 import { inventoryRoutes } from './modules/inventory/inventory.routes';
 import { ordersRoutes } from './modules/orders/orders.routes';
 import { contextStorage, getTraceId } from './utils/context';
+import { mapDatabaseError } from './db/db-error-mapper';
 import { AppError } from './utils/AppError';
 
 const TRACE_HEADER = 'x-trace-id';
@@ -63,6 +64,23 @@ export const buildApp = (container: Container) => {
       return reply.status(error.statusCode).send({
         error: error.code,
         message: error.message,
+        traceId,
+      });
+    }
+
+    const databaseError = mapDatabaseError(error);
+    if (databaseError) {
+      const unavailable = databaseError.statusCode === 503;
+      request.log[unavailable ? 'error' : 'warn'](
+        { err: error, mappedTo: databaseError.code },
+        'database error',
+      );
+      if (unavailable) {
+        reply.header('retry-after', '1');
+      }
+      return reply.status(databaseError.statusCode).send({
+        error: databaseError.code,
+        message: databaseError.message,
         traceId,
       });
     }

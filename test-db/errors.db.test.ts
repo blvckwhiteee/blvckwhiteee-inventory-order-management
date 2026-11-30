@@ -1,0 +1,55 @@
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { App } from '../src/app';
+import { USER_A, USER_B, createItem, placeOrder } from '../test/helpers';
+import { createDbApp, createUser, prisma, resetDatabase } from './db-helpers';
+
+describe('Database failures on PostgreSQL', () => {
+  let app: App;
+
+  beforeEach(async () => {
+    await resetDatabase();
+    await createUser(USER_A);
+    app = createDbApp();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  it('maps a foreign key violation for an unknown user to 404 USER_NOT_FOUND', async () => {
+    const item = await createItem(app, { sku: 'ERR-FK', stockQuantity: 5 });
+
+    const response = await placeOrder(app, {
+      userId: USER_B,
+      items: [{ inventoryId: item.id, quantity: 1 }],
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({ error: 'USER_NOT_FOUND' });
+    const stored = await prisma.inventory.findUniqueOrThrow({ where: { id: item.id } });
+    expect(stored.stockQuantity).toBe(5);
+  });
+
+  it('concurrent creates of one sku yield a single 201 and 409 SKU_ALREADY_EXISTS for the rest', async () => {
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        app.inject({
+          method: 'POST',
+          url: '/inventory',
+          payload: { sku: 'ERR-DUP', name: 'Race', stockQuantity: 1 },
+        }),
+      ),
+    );
+
+    const statuses = responses.map((response) => response.statusCode).sort();
+    expect(statuses).toEqual([201, 409, 409, 409, 409]);
+    for (const response of responses.filter((r) => r.statusCode === 409)) {
+      expect(response.json()).toMatchObject({ error: 'SKU_ALREADY_EXISTS' });
+    }
+    expect(await prisma.inventory.count()).toBe(1);
+  });
+});

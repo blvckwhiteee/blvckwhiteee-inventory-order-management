@@ -70,17 +70,19 @@ erDiagram
    2. Для кожної позиції: `inventory.updateMany({ where: { id, stockQuantity: { gte: qty } }, data: { stockQuantity: { decrement: qty } } })`; `count = 0` → `404`/`409`, транзакція відкочується.
    3. `order.create({ data: { userId, idempotencyKey, items: { create: [...] } }, include: { items: true } })`.
    4. Гонка двох однакових ключів: `P2002` на `idempotencyKey` → повторне читання й повернення наявного замовлення.
-3. **Замовлення користувача:** `order.findMany({ where: { userId }, include: { items: true } })` — один запит, без N+1.
+3. **Замовлення користувача:** `order.findMany({ where: { userId }, include: { items: { include: { inventory: true } } } })` — один запит, без N+1.
 
 ## 6. Матриця помилок
 
 | HTTP | Код | Причина |
 | --- | --- | --- |
 | `400` | `VALIDATION_ERROR` | Невалідне тіло, параметри або заголовки (`x-user-id`, `Idempotency-Key`) |
-| `404` | `ORDER_NOT_FOUND`, `INVENTORY_NOT_FOUND`, `USER_NOT_FOUND` | Сутності немає або вона чужа; Prisma `P2025`, FK-порушення `P2003` |
-| `409` | `INSUFFICIENT_STOCK`, `SKU_ALREADY_EXISTS`, `IDEMPOTENCY_KEY_CONFLICT` | Бракує залишку; Prisma `P2002` (унікальність) |
-| `503` | `DATABASE_UNAVAILABLE` | Немає з'єднання з БД (`P1001`, `P1017`, помилка ініціалізації) |
+| `404` | `ORDER_NOT_FOUND`, `INVENTORY_NOT_FOUND`, `USER_NOT_FOUND`, `RECORD_NOT_FOUND` | Сутності немає або вона чужа; Prisma `P2025`, FK-порушення `P2003` (код за назвою обмеження) |
+| `409` | `INSUFFICIENT_STOCK`, `SKU_ALREADY_EXISTS`, `IDEMPOTENCY_KEY_CONFLICT` | Бракує залишку; Prisma `P2002` (код за назвою унікального індексу) |
+| `503` | `DATABASE_UNAVAILABLE`, `TRANSACTION_CONFLICT` | Немає з'єднання або таймаут (`P1001`, `P1008`, `P1017`, `P2024`, помилка ініціалізації); `P2034` після вичерпаних ретраїв. Заголовок `Retry-After: 1` |
 | `500` | `INTERNAL_SERVER_ERROR` | Будь-яка інша необроблена помилка |
+
+Мапінг виконує лише глобальний `setErrorHandler` (`src/db/db-error-mapper.ts`); сервіси не містять `try/catch`. Транзакції повторюються до 3 разів при `P2034` (serialization/deadlock) і `P2002` (гонка однакового `Idempotency-Key`).
 
 ## 7. Критерії прийняття
 
