@@ -1,39 +1,92 @@
 # Specification: Inventory & Order Management API
 
 ## 1. Намір
-Створити ізольовані модулі для управління залишками товарів та замовленнями з транзакційною консистентністю.
 
-## 2. Модулі та Залежності
+HTTP API складу й замовлень: облік залишків і оформлення замовлень з атомарним списанням товару, ідемпотентністю та транзакційною консистентністю (PostgreSQL + Prisma v7).
+
+**Поза межами:** автентифікація (JWT замінено заголовком `x-user-id`), оплата, доставка, пагінація, керування користувачами через API.
+
+## 2. Модулі та залежності
+
 | Модуль | Відповідальність | Залежності |
-|---|---|---|
-| Inventory | Управління залишками | Немає |
-| Orders | Оформлення замовлень | Inventory (Service) |
-| Auth/Users| Аутентифікація | Немає |
+| --- | --- | --- |
+| Inventory | Каталог товарів і залишки, атомарне резервування | Немає |
+| Orders | Оформлення й перегляд замовлень, ідемпотентність | `IInventoryService` (не БД Inventory напряму) |
+| Users | Власник замовлення (`userId` з контексту запиту) | Немає |
 
-*Аудит залежностей:* У першій версії `Orders` залежав від `Users`. Це неправильна залежність. `Orders` має покладатися на абстрактний `userId`, отриманий з токена, а не напряму імпортувати `UsersService`. Це виправлено в поточній архітектурі.
+Шари: **Routes** (HTTP + валідація входу/виходу) → **Services** (бізнес-логіка, міжмодульні виклики) → **Repositories** (Prisma, транзакції). `traceId` і `userId` передаються через `AsyncLocalStorage`, залежності — через конструктори (Composition Root).
 
-## 3. Дані та зв'язки (ER)
+*Аудит залежностей (Завдання 1):* у першій версії `Orders` залежав від `Users`; виправлено — `Orders` отримує лише `userId` з контексту.
+
+## 3. HTTP-контракти
+
+Усі відповіді з помилкою: `{ "error": "<CODE>", "message": "<text>", "traceId": "<id>" }`. Заголовок `x-trace-id` приймається або генерується.
+
+| Метод і шлях | Вхід | Успіх | Помилки |
+| --- | --- | --- | --- |
+| `GET /inventory` | — | `200` `[{ id, sku, name, stockQuantity }]`, сортування за `sku` | `503` |
+| `POST /inventory` | body `{ sku: string(1..64), name: string(1..200), stockQuantity: int ≥ 0 }` | `201` створений товар | `400` валідація, `409 SKU_ALREADY_EXISTS`, `503` |
+| `POST /orders` | заголовки `x-user-id` (uuid), `Idempotency-Key` (8..128 символів); body `{ items: [{ inventoryId: uuid, quantity: int ≥ 1 }] }` (1..50 позицій, без дублікатів `inventoryId`) | `201` `{ id, userId, status, createdAt, items[] }`; повтор з тим самим ключем — `200` і те саме замовлення без повторного списання | `400`, `404 USER_NOT_FOUND`/`INVENTORY_NOT_FOUND`, `409 INSUFFICIENT_STOCK`/`IDEMPOTENCY_KEY_CONFLICT`, `503` |
+| `GET /orders` | заголовок `x-user-id` | `200` замовлення користувача з позиціями, від нових до старих | `400`, `503` |
+| `GET /orders/:id` | заголовок `x-user-id`, `id` (uuid) | `200` замовлення з позиціями | `400`, `404 ORDER_NOT_FOUND` (зокрема чуже замовлення), `503` |
+
+## 4. Схема БД
+
 ```mermaid
 erDiagram
     USER ||--o{ ORDER : places
     ORDER ||--|{ ORDER_ITEM : contains
-    INVENTORY ||--|{ ORDER_ITEM : matches
+    INVENTORY ||--o{ ORDER_ITEM : "reserved in"
+    USER {
+        uuid id PK
+        string email UK
+    }
+    INVENTORY {
+        uuid id PK
+        string sku UK
+        string name
+        int stockQuantity "CHECK >= 0"
+    }
+    ORDER {
+        uuid id PK
+        uuid userId FK
+        string idempotencyKey UK
+        string status
+        datetime createdAt
+    }
+    ORDER_ITEM {
+        uuid id PK
+        uuid orderId FK
+        uuid inventoryId FK
+        int quantity
+    }
 ```
 
-## 4. Сценарій (Оформлення замовлення)
+## 5. Ключові запити
 
--    Клієнт відправляє POST /orders.
+1. **Каталог:** `inventory.findMany({ orderBy: { sku: 'asc' } })`.
+2. **Оформлення замовлення** — одна `prisma.$transaction`:
+   1. `order.findUnique({ where: { idempotencyKey } })` — якщо знайдено: свій ключ → повернути замовлення, чужий → `409`.
+   2. Для кожної позиції: `inventory.updateMany({ where: { id, stockQuantity: { gte: qty } }, data: { stockQuantity: { decrement: qty } } })`; `count = 0` → `404`/`409`, транзакція відкочується.
+   3. `order.create({ data: { userId, idempotencyKey, items: { create: [...] } }, include: { items: true } })`.
+   4. Гонка двох однакових ключів: `P2002` на `idempotencyKey` → повторне читання й повернення наявного замовлення.
+3. **Замовлення користувача:** `order.findMany({ where: { userId }, include: { items: true } })` — один запит, без N+1.
 
--    Middleware валідує JWT (ідентифікація клієнта).
+## 6. Матриця помилок
 
--    OrdersService звертається до InventoryService для перевірки/списання.
+| HTTP | Код | Причина |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | Невалідне тіло, параметри або заголовки (`x-user-id`, `Idempotency-Key`) |
+| `404` | `ORDER_NOT_FOUND`, `INVENTORY_NOT_FOUND`, `USER_NOT_FOUND` | Сутності немає або вона чужа; Prisma `P2025`, FK-порушення `P2003` |
+| `409` | `INSUFFICIENT_STOCK`, `SKU_ALREADY_EXISTS`, `IDEMPOTENCY_KEY_CONFLICT` | Бракує залишку; Prisma `P2002` (унікальність) |
+| `503` | `DATABASE_UNAVAILABLE` | Немає з'єднання з БД (`P1001`, `P1017`, помилка ініціалізації) |
+| `500` | `INTERNAL_SERVER_ERROR` | Будь-яка інша необроблена помилка |
 
--    Збереження замовлення в БД (prisma.$transaction).
+## 7. Критерії прийняття
 
-## 5. Критерії прийняття (Acceptance Criteria)
-
--    Транзакція скасовується, якщо товару недостатньо.
-
--   Модулі ізольовані: Orders не викликає БД Inventory напряму.
-
--   Усі HTTP-маршрути захищені від необроблених помилок (глобальний Error Handler).
+- [ ] Усі сценарії з розділу 3 повертають описані коди та форму відповіді.
+- [ ] Якщо будь-якої позиції бракує, транзакція відкочується повністю: залишки не змінюються, замовлення не створюється.
+- [ ] Повторний `POST /orders` з тим самим `Idempotency-Key` не списує товар удруге й повертає те саме замовлення.
+- [ ] `Orders` звертається до залишків лише через `IInventoryService`; SQL і транзакції є тільки в репозиторіях.
+- [ ] Кожен рядок логу (зокрема операції з БД) містить `traceId`; помилки обробляє єдиний глобальний `setErrorHandler`.
+- [ ] `npm ci && npm run check` зелений без запущеного Docker; тести з реальною БД запускаються окремо (`npm run test:db`).
