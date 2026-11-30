@@ -1,0 +1,39 @@
+import type { StockReservation } from '../inventory/inventory.types';
+
+export type OrderStatus = 'CREATED';
+
+export interface OrderItem {
+  id: string;
+  inventoryId: string;
+  sku: string;
+  name: string;
+  quantity: number;
+}
+
+export interface Order {
+  id: string;
+  userId: string;
+  idempotencyKey: string;
+  status: OrderStatus;
+  createdAt: Date;
+  items: OrderItem[];
+}
+
+export interface CreateOrderInput {
+  userId: string;
+  idempotencyKey: string;
+  items: StockReservation[];
+}
+
+export interface CreateOrderResult {
+  order: Order;
+  /** True when the order already existed for this Idempotency-Key. */
+  replayed: boolean;
+}
+
+export interface IOrdersRepository {
+  findById(id: string): Promise<Order | null>;
+  findByIdempotencyKey(idempotencyKey: string): Promise<Order | null>;
+  findAll(userId: string): Promise<Order[]>;
+  create(input: CreateOrderInput): Promise<Order>;
+}

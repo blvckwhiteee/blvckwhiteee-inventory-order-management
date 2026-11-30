@@ -1,0 +1,58 @@
+import { randomUUID } from 'node:crypto';
+import type { InMemoryStore, OrderRecord } from '../../db/memory-store';
+import type { AppLogger } from '../../utils/logger';
+import type { CreateOrderInput, IOrdersRepository, Order } from './orders.types';
+
+export class InMemoryOrdersRepository implements IOrdersRepository {
+  constructor(
+    private readonly store: InMemoryStore,
+    private readonly logger: AppLogger,
+  ) {}
+
+  async findById(id: string): Promise<Order | null> {
+    const record = this.store.orders.get(id);
+    this.logger.debug({ orderId: id, found: Boolean(record) }, 'orders.findById');
+    return record ? this.toOrder(record) : null;
+  }
+
+  async findByIdempotencyKey(idempotencyKey: string): Promise<Order | null> {
+    const record = [...this.store.orders.values()].find(
+      (candidate) => candidate.idempotencyKey === idempotencyKey,
+    );
+    this.logger.debug({ found: Boolean(record) }, 'orders.findByIdempotencyKey');
+    return record ? this.toOrder(record) : null;
+  }
+
+  async findAll(userId: string): Promise<Order[]> {
+    const orders = [...this.store.orders.values()]
+      .filter((record) => record.userId === userId)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .map((record) => this.toOrder(record));
+    this.logger.debug({ count: orders.length }, 'orders.findAll');
+    return orders;
+  }
+
+  async create(input: CreateOrderInput): Promise<Order> {
+    const record: OrderRecord = {
+      id: randomUUID(),
+      userId: input.userId,
+      idempotencyKey: input.idempotencyKey,
+      status: 'CREATED',
+      createdAt: new Date(),
+      items: input.items.map((item) => ({ id: randomUUID(), ...item })),
+    };
+    this.store.orders.set(record.id, record);
+    this.logger.debug({ orderId: record.id, itemCount: record.items.length }, 'orders.create');
+    return this.toOrder(record);
+  }
+
+  private toOrder(record: OrderRecord): Order {
+    return {
+      ...record,
+      items: record.items.map((item) => {
+        const inventory = this.store.inventory.get(item.inventoryId);
+        return { ...item, sku: inventory?.sku ?? '', name: inventory?.name ?? '' };
+      }),
+    };
+  }
+}

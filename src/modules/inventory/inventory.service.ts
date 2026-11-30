@@ -1,22 +1,57 @@
+import { AppError } from '../../utils/AppError';
 import type { AppLogger } from '../../utils/logger';
-
-export interface ReserveItemDto {
-  itemId: string;
-  quantity: number;
-}
-
-export interface IInventoryService {
-  reserveStock(items: ReserveItemDto[]): Promise<boolean>;
-}
+import type {
+  CreateInventoryItemInput,
+  IInventoryRepository,
+  IInventoryService,
+  InventoryItem,
+  StockReservation,
+} from './inventory.types';
 
 export class InventoryService implements IInventoryService {
-  constructor(private readonly logger: AppLogger) {}
+  constructor(
+    private readonly inventoryRepository: IInventoryRepository,
+    private readonly logger: AppLogger,
+  ) {}
 
-  async reserveStock(items: ReserveItemDto[]): Promise<boolean> {
-    this.logger.debug({ itemCount: items.length }, 'reserve stock requested');
-    if (items.length === 0) {
-      return false;
+  list(): Promise<InventoryItem[]> {
+    return this.inventoryRepository.findAll();
+  }
+
+  async create(input: CreateInventoryItemInput): Promise<InventoryItem> {
+    if (await this.inventoryRepository.findBySku(input.sku)) {
+      throw new AppError(409, `SKU "${input.sku}" already exists`, 'SKU_ALREADY_EXISTS');
     }
-    throw new Error('Not implemented');
+    const item = await this.inventoryRepository.create(input);
+    this.logger.info({ inventoryId: item.id }, 'inventory item created');
+    return item;
+  }
+
+  async reserveStock(items: StockReservation[]): Promise<void> {
+    const ids = items.map((item) => item.inventoryId);
+    const found = await this.inventoryRepository.findByIds(ids);
+    const missing = ids.filter((id) => !found.some((item) => item.id === id));
+    if (missing.length > 0) {
+      throw new AppError(
+        404,
+        `Inventory items not found: ${missing.join(', ')}`,
+        'INVENTORY_NOT_FOUND',
+      );
+    }
+
+    for (const item of items) {
+      const decremented = await this.inventoryRepository.decrementStock(
+        item.inventoryId,
+        item.quantity,
+      );
+      if (!decremented) {
+        throw new AppError(
+          409,
+          `Insufficient stock for inventory item ${item.inventoryId}`,
+          'INSUFFICIENT_STOCK',
+        );
+      }
+    }
+    this.logger.info({ itemCount: items.length }, 'stock reserved');
   }
 }

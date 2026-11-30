@@ -1,6 +1,8 @@
-import Fastify, { LogController } from 'fastify';
+import Fastify, { LogController, type FastifyError } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import type { Container } from './container';
+import { inventoryRoutes } from './modules/inventory/inventory.routes';
+import { ordersRoutes } from './modules/orders/orders.routes';
 import { contextStorage, getTraceId } from './utils/context';
 import { AppError } from './utils/AppError';
 
@@ -14,12 +16,24 @@ const readHeader = (value: string | string[] | undefined): string | undefined =>
   return trimmed && SAFE_HEADER_VALUE.test(trimmed) ? trimmed : undefined;
 };
 
+const isValidationError = (error: unknown): error is FastifyError =>
+  error instanceof Error && 'validation' in error && Array.isArray(error.validation);
+
+const isClientError = (error: unknown): error is FastifyError & { statusCode: number } =>
+  error instanceof Error &&
+  'statusCode' in error &&
+  typeof error.statusCode === 'number' &&
+  error.statusCode >= 400 &&
+  error.statusCode < 500;
+
 export const buildApp = (container: Container) => {
   const app = Fastify({
     loggerInstance: container.logger,
     // Request lifecycle is logged by our hooks inside AsyncLocalStorage context.
     logController: new LogController({ disableRequestLogging: true }),
     genReqId: (req) => readHeader(req.headers[TRACE_HEADER]) ?? randomUUID(),
+    // Reject unknown fields instead of silently stripping them.
+    ajv: { customOptions: { removeAdditional: false } },
   });
 
   app.addHook('onRequest', (request, reply, done) => {
@@ -53,6 +67,24 @@ export const buildApp = (container: Container) => {
       });
     }
 
+    if (isValidationError(error)) {
+      request.log.warn({ err: error }, 'request validation failed');
+      return reply.status(400).send({
+        error: 'VALIDATION_ERROR',
+        message: error.message,
+        traceId,
+      });
+    }
+
+    if (isClientError(error)) {
+      request.log.warn({ err: error }, 'client error');
+      return reply.status(error.statusCode).send({
+        error: error.code,
+        message: error.message,
+        traceId,
+      });
+    }
+
     request.log.error({ err: error }, 'unhandled internal error');
     return reply.status(500).send({
       error: 'INTERNAL_SERVER_ERROR',
@@ -61,10 +93,22 @@ export const buildApp = (container: Container) => {
     });
   });
 
+  app.setNotFoundHandler((request, reply) => {
+    request.log.warn('route not found');
+    return reply.status(404).send({
+      error: 'ROUTE_NOT_FOUND',
+      message: `Route ${request.method} ${request.url} not found`,
+      traceId: getTraceId(),
+    });
+  });
+
   app.get('/health', async () => ({
     status: 'ok',
     traceId: getTraceId(),
   }));
+
+  app.register(inventoryRoutes(container.inventoryService));
+  app.register(ordersRoutes(container.ordersService));
 
   return app;
 };

@@ -1,0 +1,227 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { App } from '../src/app';
+import { USER_A, USER_B, createItem, createTestApp, placeOrder } from './helpers';
+
+const stockOf = async (app: App, sku: string): Promise<number> => {
+  const response = await app.inject({ method: 'GET', url: '/inventory' });
+  const items: { sku: string; stockQuantity: number }[] = response.json();
+  return items.find((item) => item.sku === sku)?.stockQuantity ?? -1;
+};
+
+describe('Orders API (in-memory)', () => {
+  let app: App;
+
+  beforeEach(() => {
+    app = createTestApp();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  describe('POST /orders', () => {
+    it('creates an order and decrements stock', async () => {
+      const item = await createItem(app, { sku: 'ORD-1', name: 'Widget', stockQuantity: 5 });
+
+      const response = await placeOrder(app, { items: [{ inventoryId: item.id, quantity: 2 }] });
+
+      expect(response.statusCode).toBe(201);
+      expect(response.json()).toEqual({
+        id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        userId: USER_A,
+        status: 'CREATED',
+        createdAt: expect.any(String),
+        items: [{ inventoryId: item.id, sku: 'ORD-1', name: 'Widget', quantity: 2 }],
+      });
+      expect(await stockOf(app, 'ORD-1')).toBe(3);
+    });
+
+    it('replays the same order for a repeated Idempotency-Key without decrementing again', async () => {
+      const item = await createItem(app, { sku: 'IDEM', stockQuantity: 5 });
+      const request = {
+        idempotencyKey: 'idem-key-001',
+        items: [{ inventoryId: item.id, quantity: 2 }],
+      };
+
+      const first = await placeOrder(app, request);
+      const second = await placeOrder(app, request);
+
+      expect(first.statusCode).toBe(201);
+      expect(second.statusCode).toBe(200);
+      expect(second.json().id).toBe(first.json().id);
+      expect(await stockOf(app, 'IDEM')).toBe(3);
+    });
+
+    it('rejects an Idempotency-Key that belongs to another user with 409', async () => {
+      const item = await createItem(app, { sku: 'IDEM-2', stockQuantity: 5 });
+      await placeOrder(app, {
+        idempotencyKey: 'shared-key-1',
+        items: [{ inventoryId: item.id, quantity: 1 }],
+      });
+
+      const response = await placeOrder(app, {
+        userId: USER_B,
+        idempotencyKey: 'shared-key-1',
+        items: [{ inventoryId: item.id, quantity: 1 }],
+      });
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({ error: 'IDEMPOTENCY_KEY_CONFLICT' });
+    });
+
+    it('returns 409 and keeps stock when there is not enough stock', async () => {
+      const item = await createItem(app, { sku: 'LOW', stockQuantity: 1 });
+
+      const response = await placeOrder(app, { items: [{ inventoryId: item.id, quantity: 2 }] });
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({ error: 'INSUFFICIENT_STOCK' });
+      expect(await stockOf(app, 'LOW')).toBe(1);
+    });
+
+    it('returns 404 for an unknown inventory item', async () => {
+      const response = await placeOrder(app, {
+        items: [{ inventoryId: '33333333-3333-4333-8333-333333333333', quantity: 1 }],
+      });
+
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toMatchObject({ error: 'INVENTORY_NOT_FOUND' });
+    });
+
+    it('returns 400 for duplicated inventory items in one order', async () => {
+      const item = await createItem(app, { sku: 'DUP-ITEM', stockQuantity: 5 });
+
+      const response = await placeOrder(app, {
+        items: [
+          { inventoryId: item.id, quantity: 1 },
+          { inventoryId: item.id, quantity: 1 },
+        ],
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ error: 'VALIDATION_ERROR' });
+    });
+
+    it.each([
+      { name: 'missing x-user-id', headers: { 'idempotency-key': 'valid-key-1' } },
+      {
+        name: 'non-uuid x-user-id',
+        headers: { 'x-user-id': 'abc', 'idempotency-key': 'valid-key-1' },
+      },
+      { name: 'missing Idempotency-Key', headers: { 'x-user-id': USER_A } },
+      {
+        name: 'short Idempotency-Key',
+        headers: { 'x-user-id': USER_A, 'idempotency-key': 'short' },
+      },
+    ])('returns 400 for $name', async ({ headers }) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/orders',
+        headers,
+        payload: { items: [{ inventoryId: USER_A, quantity: 1 }] },
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ error: 'VALIDATION_ERROR' });
+    });
+
+    it.each([{ items: [] }, { items: [{ inventoryId: USER_A, quantity: 0 }] }, {}])(
+      'returns 400 for invalid body %j',
+      async (payload) => {
+        const response = await app.inject({
+          method: 'POST',
+          url: '/orders',
+          headers: { 'x-user-id': USER_A, 'idempotency-key': 'valid-key-2' },
+          payload,
+        });
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toMatchObject({ error: 'VALIDATION_ERROR' });
+      },
+    );
+  });
+
+  describe('GET /orders and GET /orders/:id', () => {
+    it("lists only the current user's orders, newest first", async () => {
+      const item = await createItem(app, { sku: 'LIST', stockQuantity: 10 });
+      const first = await placeOrder(app, { items: [{ inventoryId: item.id, quantity: 1 }] });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const second = await placeOrder(app, { items: [{ inventoryId: item.id, quantity: 2 }] });
+      await placeOrder(app, { userId: USER_B, items: [{ inventoryId: item.id, quantity: 1 }] });
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/orders',
+        headers: { 'x-user-id': USER_A },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json().map((order: { id: string }) => order.id)).toEqual([
+        second.json().id,
+        first.json().id,
+      ]);
+    });
+
+    it('returns 400 without x-user-id', async () => {
+      const response = await app.inject({ method: 'GET', url: '/orders' });
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ error: 'VALIDATION_ERROR' });
+    });
+
+    it('returns an own order by id', async () => {
+      const item = await createItem(app, { sku: 'GET-1', stockQuantity: 3 });
+      const created = await placeOrder(app, { items: [{ inventoryId: item.id, quantity: 1 }] });
+
+      const response = await app.inject({
+        method: 'GET',
+        url: `/orders/${created.json().id}`,
+        headers: { 'x-user-id': USER_A },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual(created.json());
+    });
+
+    it("returns 404 for another user's order and for a missing order", async () => {
+      const item = await createItem(app, { sku: 'GET-2', stockQuantity: 3 });
+      const created = await placeOrder(app, { items: [{ inventoryId: item.id, quantity: 1 }] });
+
+      const foreign = await app.inject({
+        method: 'GET',
+        url: `/orders/${created.json().id}`,
+        headers: { 'x-user-id': USER_B },
+      });
+      const missing = await app.inject({
+        method: 'GET',
+        url: '/orders/44444444-4444-4444-8444-444444444444',
+        headers: { 'x-user-id': USER_A },
+      });
+
+      expect(foreign.statusCode).toBe(404);
+      expect(foreign.json()).toMatchObject({ error: 'ORDER_NOT_FOUND' });
+      expect(missing.statusCode).toBe(404);
+    });
+
+    it('returns 400 for a non-uuid order id', async () => {
+      const response = await app.inject({
+        method: 'GET',
+        url: '/orders/not-a-uuid',
+        headers: { 'x-user-id': USER_A },
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ error: 'VALIDATION_ERROR' });
+    });
+  });
+
+  it('returns 404 ROUTE_NOT_FOUND with traceId for unknown routes', async () => {
+    const response = await app.inject({ method: 'GET', url: '/nope' });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({
+      error: 'ROUTE_NOT_FOUND',
+      traceId: expect.any(String),
+    });
+  });
+});
