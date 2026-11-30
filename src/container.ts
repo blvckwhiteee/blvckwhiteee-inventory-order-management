@@ -1,5 +1,8 @@
-import type { DbClient } from './db/prisma';
 import { InMemoryStore } from './db/memory-store';
+import { InMemoryTransactionManager } from './db/memory-transaction-manager';
+import type { DbClient } from './db/prisma';
+import { PrismaUnitOfWork } from './db/prisma-unit-of-work';
+import type { ITransactionManager } from './db/transaction';
 import { InMemoryInventoryRepository } from './modules/inventory/inventory.memory-repository';
 import { PrismaInventoryRepository } from './modules/inventory/inventory.prisma-repository';
 import { InventoryService } from './modules/inventory/inventory.service';
@@ -23,25 +26,31 @@ export interface ContainerOptions {
   store?: InMemoryStore;
 }
 
-interface Repositories {
+interface Persistence {
+  transactions: ITransactionManager;
   inventoryRepository: IInventoryRepository;
   ordersRepository: IOrdersRepository;
 }
 
-const createRepositories = (
+const createPersistence = (
   logger: AppLogger,
   prisma: DbClient | undefined,
   store: InMemoryStore,
-): Repositories =>
-  prisma
-    ? {
-        inventoryRepository: new PrismaInventoryRepository(prisma, logger),
-        ordersRepository: new PrismaOrdersRepository(prisma, logger),
-      }
-    : {
-        inventoryRepository: new InMemoryInventoryRepository(store, logger),
-        ordersRepository: new InMemoryOrdersRepository(store, logger),
-      };
+): Persistence => {
+  if (prisma) {
+    const unitOfWork = new PrismaUnitOfWork(prisma, logger);
+    return {
+      transactions: unitOfWork,
+      inventoryRepository: new PrismaInventoryRepository(unitOfWork, logger),
+      ordersRepository: new PrismaOrdersRepository(unitOfWork, logger),
+    };
+  }
+  return {
+    transactions: new InMemoryTransactionManager(store),
+    inventoryRepository: new InMemoryInventoryRepository(store, logger),
+    ordersRepository: new InMemoryOrdersRepository(store, logger),
+  };
+};
 
 /**
  * Composition Root: the only place where concrete implementations are created
@@ -52,10 +61,14 @@ export const createContainer = ({
   prisma,
   store = new InMemoryStore(),
 }: ContainerOptions = {}): Container => {
-  const { inventoryRepository, ordersRepository } = createRepositories(logger, prisma, store);
+  const { transactions, inventoryRepository, ordersRepository } = createPersistence(
+    logger,
+    prisma,
+    store,
+  );
 
   const inventoryService = new InventoryService(inventoryRepository, logger);
-  const ordersService = new OrdersService(ordersRepository, inventoryService, logger);
+  const ordersService = new OrdersService(ordersRepository, inventoryService, transactions, logger);
 
   return { logger, inventoryService, ordersService };
 };

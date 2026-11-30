@@ -79,6 +79,42 @@ describe('Orders API (in-memory)', () => {
       expect(await stockOf(app, 'LOW')).toBe(1);
     });
 
+    it('rolls back every decrement of a multi-item order when one item is short', async () => {
+      const first = await createItem(app, { sku: 'MULTI-A', stockQuantity: 5 });
+      const second = await createItem(app, { sku: 'MULTI-B', stockQuantity: 1 });
+
+      const response = await placeOrder(app, {
+        items: [
+          { inventoryId: first.id, quantity: 2 },
+          { inventoryId: second.id, quantity: 3 },
+        ],
+      });
+
+      expect(response.statusCode).toBe(409);
+      expect(await stockOf(app, 'MULTI-A')).toBe(5);
+      expect(await stockOf(app, 'MULTI-B')).toBe(1);
+      const orders = await app.inject({
+        method: 'GET',
+        url: '/orders',
+        headers: { 'x-user-id': USER_A },
+      });
+      expect(orders.json()).toEqual([]);
+    });
+
+    it('never oversells under concurrent orders', async () => {
+      const item = await createItem(app, { sku: 'RACE', stockQuantity: 3 });
+
+      const responses = await Promise.all(
+        Array.from({ length: 6 }, () =>
+          placeOrder(app, { items: [{ inventoryId: item.id, quantity: 1 }] }),
+        ),
+      );
+
+      expect(responses.filter((response) => response.statusCode === 201)).toHaveLength(3);
+      expect(responses.filter((response) => response.statusCode === 409)).toHaveLength(3);
+      expect(await stockOf(app, 'RACE')).toBe(0);
+    });
+
     it('returns 404 for an unknown inventory item', async () => {
       const response = await placeOrder(app, {
         items: [{ inventoryId: '33333333-3333-4333-8333-333333333333', quantity: 1 }],

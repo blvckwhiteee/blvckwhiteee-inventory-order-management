@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import type { DbClient } from '../../db/prisma';
+import type { PrismaUnitOfWork } from '../../db/prisma-unit-of-work';
 import type { AppLogger } from '../../utils/logger';
 import type { CreateOrderInput, IOrdersRepository, Order } from './orders.types';
 
@@ -26,18 +26,21 @@ const toOrder = (row: OrderRow): Order => ({
 
 export class PrismaOrdersRepository implements IOrdersRepository {
   constructor(
-    private readonly prisma: DbClient,
+    private readonly unitOfWork: PrismaUnitOfWork,
     private readonly logger: AppLogger,
   ) {}
 
   async findById(id: string): Promise<Order | null> {
-    const row = await this.prisma.order.findUnique({ where: { id }, include: orderInclude });
+    const row = await this.unitOfWork.client.order.findUnique({
+      where: { id },
+      include: orderInclude,
+    });
     this.logger.debug({ orderId: id, found: Boolean(row) }, 'orders.findById');
     return row ? toOrder(row) : null;
   }
 
   async findByIdempotencyKey(idempotencyKey: string): Promise<Order | null> {
-    const row = await this.prisma.order.findUnique({
+    const row = await this.unitOfWork.client.order.findUnique({
       where: { idempotencyKey },
       include: orderInclude,
     });
@@ -47,7 +50,7 @@ export class PrismaOrdersRepository implements IOrdersRepository {
 
   async findAll(userId: string): Promise<Order[]> {
     // Single query with nested include: no per-order lookups (N+1).
-    const rows = await this.prisma.order.findMany({
+    const rows = await this.unitOfWork.client.order.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
       include: orderInclude,
@@ -57,7 +60,7 @@ export class PrismaOrdersRepository implements IOrdersRepository {
   }
 
   async create(input: CreateOrderInput): Promise<Order> {
-    const row = await this.prisma.order.create({
+    const row = await this.unitOfWork.client.order.create({
       data: {
         userId: input.userId,
         idempotencyKey: input.idempotencyKey,
