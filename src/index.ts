@@ -1,25 +1,20 @@
-import { Pool } from 'pg';
-import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '@prisma/client';
 import { buildApp } from './app';
 import { createContainer } from './container';
+import { createPrismaClient } from './db/prisma';
+import { createLogger } from './utils/logger';
 
-const connectionString = process.env.DATABASE_URL;
-const pool = new Pool({ connectionString });
-const adapter = new PrismaPg(pool);
-const prisma = new PrismaClient({ adapter });
-
-const container = createContainer();
-const app = buildApp(container);
+const logger = createLogger();
+const prisma = createPrismaClient(process.env.DATABASE_URL);
 
 const start = async () => {
   try {
     await prisma.$queryRaw`SELECT now()`;
-    container.logger.info('database connection established (fail-fast check passed)');
+    logger.info('database connection established (fail-fast check passed)');
 
+    const app = buildApp(createContainer({ logger, prisma }));
     await app.listen({ port: Number(process.env.PORT ?? 3000) });
   } catch (err) {
-    container.logger.fatal({ err }, 'failed to start server');
+    logger.fatal({ err }, 'failed to start server');
     process.exit(1);
   }
 };

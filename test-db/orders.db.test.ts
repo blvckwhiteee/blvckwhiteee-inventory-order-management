@@ -1,0 +1,85 @@
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { App } from '../src/app';
+import { USER_A, createItem, placeOrder } from '../test/helpers';
+import { createDbApp, createUser, prisma, resetDatabase } from './db-helpers';
+
+describe('Orders API on PostgreSQL', () => {
+  let app: App;
+
+  beforeEach(async () => {
+    await resetDatabase();
+    await createUser(USER_A);
+    app = createDbApp();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  it('creates an order, persists items and decrements stock', async () => {
+    const item = await createItem(app, { sku: 'DB-1', name: 'Disk', stockQuantity: 5 });
+
+    const created = await placeOrder(app, { items: [{ inventoryId: item.id, quantity: 2 }] });
+
+    expect(created.statusCode).toBe(201);
+    expect(created.json().items).toEqual([
+      { inventoryId: item.id, sku: 'DB-1', name: 'Disk', quantity: 2 },
+    ]);
+    const stored = await prisma.inventory.findUniqueOrThrow({ where: { id: item.id } });
+    expect(stored.stockQuantity).toBe(3);
+
+    const byId = await app.inject({
+      method: 'GET',
+      url: `/orders/${created.json().id}`,
+      headers: { 'x-user-id': USER_A },
+    });
+    expect(byId.json()).toEqual(created.json());
+  });
+
+  it('lists orders of the user with their items', async () => {
+    const item = await createItem(app, { sku: 'DB-2', stockQuantity: 10 });
+    await placeOrder(app, { items: [{ inventoryId: item.id, quantity: 1 }] });
+    await placeOrder(app, { items: [{ inventoryId: item.id, quantity: 2 }] });
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/orders',
+      headers: { 'x-user-id': USER_A },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toHaveLength(2);
+    expect(
+      response.json().map((order: { items: { quantity: number }[] }) => order.items[0].quantity),
+    ).toEqual([2, 1]);
+  });
+
+  it('replays a sequential repeat of the same Idempotency-Key', async () => {
+    const item = await createItem(app, { sku: 'DB-3', stockQuantity: 5 });
+    const request = {
+      idempotencyKey: 'db-idem-key-1',
+      items: [{ inventoryId: item.id, quantity: 2 }],
+    };
+
+    const first = await placeOrder(app, request);
+    const second = await placeOrder(app, request);
+
+    expect(second.statusCode).toBe(200);
+    expect(second.json().id).toBe(first.json().id);
+    const stored = await prisma.inventory.findUniqueOrThrow({ where: { id: item.id } });
+    expect(stored.stockQuantity).toBe(3);
+  });
+
+  it('returns 409 when stock is insufficient', async () => {
+    const item = await createItem(app, { sku: 'DB-4', stockQuantity: 1 });
+
+    const response = await placeOrder(app, { items: [{ inventoryId: item.id, quantity: 2 }] });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: 'INSUFFICIENT_STOCK' });
+  });
+});

@@ -11,8 +11,10 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "test": "vitest run --dir test",
+    "test:db": "prisma migrate deploy && vitest run --dir test-db --no-file-parallelism",
     "check": "npm run lint && npm run build && npm run test",
-    "prepare": "husky"
+    "prepare": "husky",
+    "db:migrate": "prisma migrate deploy"
   },
   "lint-staged": {
     "*.ts": [

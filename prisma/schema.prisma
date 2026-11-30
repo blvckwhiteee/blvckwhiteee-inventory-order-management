@@ -6,6 +6,10 @@ datasource db {
   provider = "postgresql"
 }
 
+enum OrderStatus {
+  CREATED
+}
+
 model User {
   id     String  @id @default(uuid())
   email  String  @unique
@@ -15,18 +19,21 @@ model User {
 model Inventory {
   id            String      @id @default(uuid())
   sku           String      @unique
+  name          String
   stockQuantity Int         @default(0)
-  version       Int         @default(1)
   orderItems    OrderItem[]
 }
 
 model Order {
-  id        String      @id @default(uuid())
-  userId    String
-  status    String      @default("PENDING")
-  createdAt DateTime    @default(now())
-  user      User        @relation(fields: [userId], references: [id])
-  items     OrderItem[]
+  id             String      @id @default(uuid())
+  userId         String
+  idempotencyKey String      @unique
+  status         OrderStatus @default(CREATED)
+  createdAt      DateTime    @default(now())
+  user           User        @relation(fields: [userId], references: [id])
+  items          OrderItem[]
+
+  @@index([userId, createdAt])
 }
 
 model OrderItem {
@@ -34,6 +41,8 @@ model OrderItem {
   orderId     String
   inventoryId String
   quantity    Int
-  order       Order     @relation(fields: [orderId], references: [id])
+  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
   inventory   Inventory @relation(fields: [inventoryId], references: [id])
+
+  @@index([orderId])
 }
