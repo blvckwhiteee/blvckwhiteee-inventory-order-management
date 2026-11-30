@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { DbClient } from './db/prisma';
 import { InMemoryStore } from './db/memory-store';
 import { InMemoryInventoryRepository } from './modules/inventory/inventory.memory-repository';
 import { PrismaInventoryRepository } from './modules/inventory/inventory.prisma-repository';
@@ -19,7 +19,7 @@ export interface Container {
 export interface ContainerOptions {
   logger?: AppLogger;
   /** When provided, repositories use PostgreSQL; otherwise the in-memory store. */
-  prisma?: PrismaClient;
+  prisma?: DbClient;
   store?: InMemoryStore;
 }
 
@@ -30,7 +30,7 @@ interface Repositories {
 
 const createRepositories = (
   logger: AppLogger,
-  prisma: PrismaClient | undefined,
+  prisma: DbClient | undefined,
   store: InMemoryStore,
 ): Repositories =>
   prisma

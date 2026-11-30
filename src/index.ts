@@ -4,7 +4,7 @@ import { createPrismaClient } from './db/prisma';
 import { createLogger } from './utils/logger';
 
 const logger = createLogger();
-const prisma = createPrismaClient(process.env.DATABASE_URL);
+const prisma = createPrismaClient(process.env.DATABASE_URL, logger);
 
 const start = async () => {
   try {

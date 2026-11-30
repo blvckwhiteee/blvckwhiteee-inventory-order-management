@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { DbClient } from '../../db/prisma';
 import type { AppLogger } from '../../utils/logger';
 import type {
   CreateInventoryItemInput,
@@ -8,7 +8,7 @@ import type {
 
 export class PrismaInventoryRepository implements IInventoryRepository {
   constructor(
-    private readonly prisma: PrismaClient,
+    private readonly prisma: DbClient,
     private readonly logger: AppLogger,
   ) {}
 

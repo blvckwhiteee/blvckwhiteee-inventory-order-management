@@ -1,4 +1,5 @@
-import type { Prisma, PrismaClient } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
+import type { DbClient } from '../../db/prisma';
 import type { AppLogger } from '../../utils/logger';
 import type { CreateOrderInput, IOrdersRepository, Order } from './orders.types';
 
@@ -25,7 +26,7 @@ const toOrder = (row: OrderRow): Order => ({
 
 export class PrismaOrdersRepository implements IOrdersRepository {
   constructor(
-    private readonly prisma: PrismaClient,
+    private readonly prisma: DbClient,
     private readonly logger: AppLogger,
   ) {}
 
@@ -45,19 +46,12 @@ export class PrismaOrdersRepository implements IOrdersRepository {
   }
 
   async findAll(userId: string): Promise<Order[]> {
-    const orders = await this.prisma.order.findMany({
+    // Single query with nested include: no per-order lookups (N+1).
+    const rows = await this.prisma.order.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
+      include: orderInclude,
     });
-    const rows = await Promise.all(
-      orders.map(async (order) => ({
-        ...order,
-        items: await this.prisma.orderItem.findMany({
-          where: { orderId: order.id },
-          include: { inventory: true },
-        }),
-      })),
-    );
     this.logger.debug({ count: rows.length }, 'orders.findAll');
     return rows.map(toOrder);
   }
