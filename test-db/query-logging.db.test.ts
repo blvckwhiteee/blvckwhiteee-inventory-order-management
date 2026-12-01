@@ -34,6 +34,32 @@ describe('Prisma query logging and N+1', () => {
     ]);
   });
 
+  it('POST /orders runs the same DB operations for 1 and for 5 items (no per-item queries)', async () => {
+    const { app, lines, close } = createTracedDbApp();
+    const items: Awaited<ReturnType<typeof createItem>>[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      items.push(await createItem(app, { sku: `N1-ITEM-${i}`, stockQuantity: 10 }));
+    }
+
+    const queriesFor = async (count: number): Promise<string[]> => {
+      lines.length = 0;
+      const response = await placeOrder(app, {
+        items: items.slice(0, count).map((item) => ({ inventoryId: item.id, quantity: 1 })),
+      });
+      expect(response.statusCode).toBe(201);
+      return lines
+        .filter((line) => line.msg === 'db query')
+        .map((line) => `${line.db?.model ?? 'raw'}.${line.db?.operation}`);
+    };
+
+    const single = await queriesFor(1);
+    const five = await queriesFor(5);
+    await close();
+
+    expect(single).toEqual(['Order.findUnique', 'raw.$queryRaw', 'Order.create']);
+    expect(five).toEqual(single);
+  });
+
   it('logs every DB operation of a request with its traceId, duration and status', async () => {
     const { app, lines, close } = createTracedDbApp();
     const item = await createItem(app, { sku: 'LOG-DB', stockQuantity: 1 });

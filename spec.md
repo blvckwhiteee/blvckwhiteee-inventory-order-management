@@ -68,7 +68,7 @@ erDiagram
 1. **Каталог:** `inventory.findMany({ orderBy: { sku: 'asc' } })`.
 2. **Оформлення замовлення** — одна `prisma.$transaction`:
    1. `order.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } } })`: якщо знайдено і `requestHash` (sha256 від `items`, відсортованих за `inventoryId`) збігається, повернути наявне замовлення (`200`); якщо відрізняється — `422 IDEMPOTENCY_KEY_REUSED`.
-   2. Для кожної позиції: `inventory.updateMany({ where: { id, stockQuantity: { gte: qty } }, data: { stockQuantity: { decrement: qty } } })`; `count = 0` → `404`/`409`, транзакція відкочується.
+   2. Усі позиції одним запитом: `UPDATE "Inventory" ... FROM (VALUES (id, qty), ...) WHERE stockQuantity >= qty RETURNING id` (`$queryRaw` у репозиторії). Повернуто менше рядків, ніж позицій → один `findMany` по невдалих id: немає товару → `404`, бракує → `409`; транзакція відкочується. Кількість запитів не залежить від кількості позицій.
    3. `order.create({ data: { userId, idempotencyKey, items: { create: [...] } }, include: { items: true } })`.
    4. Гонка двох однакових ключів одного користувача: `P2002` на `Order_userId_idempotencyKey_key` → повтор транзакції, який читає й повертає наявне замовлення.
 3. **Замовлення користувача:** `order.findMany({ where: { userId }, include: { items: { include: { inventory: true } } } })` — один запит, без N+1.

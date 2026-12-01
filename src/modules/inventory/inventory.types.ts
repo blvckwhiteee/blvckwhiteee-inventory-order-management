@@ -21,8 +21,12 @@ export interface IInventoryRepository {
   findBySku(sku: string): Promise<InventoryItem | null>;
   findByIds(ids: string[]): Promise<InventoryItem[]>;
   create(input: CreateInventoryItemInput): Promise<InventoryItem>;
-  /** Returns false when the item does not have enough stock. */
-  decrementStock(id: string, quantity: number): Promise<boolean>;
+  /**
+   * Decrements every item that has enough stock in one operation and returns
+   * the ids that were decremented. Fewer ids than items means the caller must
+   * roll back (missing item or insufficient stock).
+   */
+  decrementStock(items: StockReservation[]): Promise<string[]>;
 }
 
 export interface IInventoryService {

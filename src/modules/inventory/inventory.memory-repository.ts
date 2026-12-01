@@ -5,6 +5,7 @@ import type {
   CreateInventoryItemInput,
   IInventoryRepository,
   InventoryItem,
+  StockReservation,
 } from './inventory.types';
 
 export class InMemoryInventoryRepository implements IInventoryRepository {
@@ -43,13 +44,19 @@ export class InMemoryInventoryRepository implements IInventoryRepository {
     return { ...item };
   }
 
-  async decrementStock(id: string, quantity: number): Promise<boolean> {
-    const item = this.store.inventory.get(id);
-    const decremented = Boolean(item && item.stockQuantity >= quantity);
-    if (item && decremented) {
+  async decrementStock(items: StockReservation[]): Promise<string[]> {
+    const decremented = items.flatMap(({ inventoryId, quantity }) => {
+      const item = this.store.inventory.get(inventoryId);
+      if (!item || item.stockQuantity < quantity) {
+        return [];
+      }
       item.stockQuantity -= quantity;
-    }
-    this.logger.debug({ inventoryId: id, quantity, decremented }, 'inventory.decrementStock');
+      return [inventoryId];
+    });
+    this.logger.debug(
+      { requested: items.length, decremented: decremented.length },
+      'inventory.decrementStock',
+    );
     return decremented;
   }
 }

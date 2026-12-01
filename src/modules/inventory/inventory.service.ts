@@ -38,9 +38,17 @@ export class InventoryService implements IInventoryService {
   }
 
   private async reserveStockInTransaction(items: StockReservation[]): Promise<void> {
-    const ids = items.map((item) => item.inventoryId);
-    const found = await this.inventoryRepository.findByIds(ids);
-    const missing = ids.filter((id) => !found.some((item) => item.id === id));
+    // Happy path: one statement for all items, regardless of the item count.
+    const decremented = new Set(await this.inventoryRepository.decrementStock(items));
+    if (decremented.size === items.length) {
+      this.logger.info({ itemCount: items.length }, 'stock reserved');
+      return;
+    }
+
+    // Failure path: one lookup to tell a missing item (404) from a short one (409).
+    const failedIds = items.map((item) => item.inventoryId).filter((id) => !decremented.has(id));
+    const existing = await this.inventoryRepository.findByIds(failedIds);
+    const missing = failedIds.filter((id) => !existing.some((item) => item.id === id));
     if (missing.length > 0) {
       throw new AppError(
         404,
@@ -48,22 +56,10 @@ export class InventoryService implements IInventoryService {
         'INVENTORY_NOT_FOUND',
       );
     }
-
-    // A stable lock order prevents deadlocks between concurrent orders.
-    const ordered = [...items].sort((a, b) => a.inventoryId.localeCompare(b.inventoryId));
-    for (const item of ordered) {
-      const decremented = await this.inventoryRepository.decrementStock(
-        item.inventoryId,
-        item.quantity,
-      );
-      if (!decremented) {
-        throw new AppError(
-          409,
-          `Insufficient stock for inventory item ${item.inventoryId}`,
-          'INSUFFICIENT_STOCK',
-        );
-      }
-    }
-    this.logger.info({ itemCount: items.length }, 'stock reserved');
+    throw new AppError(
+      409,
+      `Insufficient stock for inventory items: ${failedIds.join(', ')}`,
+      'INSUFFICIENT_STOCK',
+    );
   }
 }

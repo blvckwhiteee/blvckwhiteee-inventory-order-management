@@ -42,8 +42,8 @@ describe('Context-bound logger', () => {
     expect(lines.map((line) => line.msg)).toEqual([
       'incoming request',
       'orders.findByIdempotencyKey',
-      'inventory.findByIds',
       'inventory.decrementStock',
+      'inventory.findByIds',
       'business logic error',
       'request completed',
     ]);

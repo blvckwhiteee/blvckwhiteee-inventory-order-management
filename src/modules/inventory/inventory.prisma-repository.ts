@@ -1,9 +1,11 @@
+import { Prisma } from '@prisma/client';
 import type { PrismaUnitOfWork } from '../../db/prisma-unit-of-work';
 import type { AppLogger } from '../../utils/logger';
 import type {
   CreateInventoryItemInput,
   IInventoryRepository,
   InventoryItem,
+  StockReservation,
 } from './inventory.types';
 
 export class PrismaInventoryRepository implements IInventoryRepository {
@@ -37,16 +39,28 @@ export class PrismaInventoryRepository implements IInventoryRepository {
   }
 
   /**
-   * Atomic check-and-decrement in a single UPDATE: the row lock taken by
-   * PostgreSQL prevents overselling between concurrent transactions.
+   * Atomic check-and-decrement of all order items in ONE statement (no query
+   * per item): `stockQuantity >= qty` is evaluated under the row lock, so
+   * concurrent transactions cannot oversell. Values are sorted by id to keep
+   * a stable lock order; a remaining deadlock is retried by the unit of work.
    */
-  async decrementStock(id: string, quantity: number): Promise<boolean> {
-    const { count } = await this.unitOfWork.client.inventory.updateMany({
-      where: { id, stockQuantity: { gte: quantity } },
-      data: { stockQuantity: { decrement: quantity } },
-    });
-    const decremented = count === 1;
-    this.logger.debug({ inventoryId: id, quantity, decremented }, 'inventory.decrementStock');
+  async decrementStock(items: StockReservation[]): Promise<string[]> {
+    const values = [...items]
+      .sort((a, b) => a.inventoryId.localeCompare(b.inventoryId))
+      .map(({ inventoryId, quantity }) => Prisma.sql`(${inventoryId}::text, ${quantity}::int)`);
+
+    const rows = await this.unitOfWork.client.$queryRaw<{ id: string }[]>`
+      UPDATE "Inventory" AS i
+      SET "stockQuantity" = i."stockQuantity" - v.quantity
+      FROM (VALUES ${Prisma.join(values)}) AS v(id, quantity)
+      WHERE i.id = v.id AND i."stockQuantity" >= v.quantity
+      RETURNING i.id`;
+
+    const decremented = rows.map((row) => row.id);
+    this.logger.debug(
+      { requested: items.length, decremented: decremented.length },
+      'inventory.decrementStock',
+    );
     return decremented;
   }
 }
