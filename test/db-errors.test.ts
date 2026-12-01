@@ -55,6 +55,9 @@ describe('mapDatabaseError', () => {
     [new Error('Connection terminated due to connection timeout'), 503, 'DATABASE_UNAVAILABLE'],
     [new Error('timeout exceeded when trying to connect'), 503, 'DATABASE_UNAVAILABLE'],
     [new Error('Query read timeout'), 503, 'DATABASE_UNAVAILABLE'],
+    [new Error('Connection terminated unexpectedly'), 503, 'DATABASE_UNAVAILABLE'],
+    [knownError('ECONNREFUSED'), 503, 'DATABASE_UNAVAILABLE'],
+    [knownError('ECONNRESET'), 503, 'DATABASE_UNAVAILABLE'],
     [
       new Prisma.PrismaClientInitializationError('cannot connect', 'test'),
       503,
@@ -164,6 +167,54 @@ describe('global error handler with database errors', () => {
       expect(response.statusCode).toBe(503);
       expect(response.json()).toMatchObject({ error: 'DATABASE_UNAVAILABLE' });
       expect(performance.now() - startedAt).toBeLessThan(3_000);
+    });
+  });
+
+  describe('when the server is down or drops connections (as with `docker compose stop`)', () => {
+    const logger = createLogger({ level: 'silent' });
+    const droppingServer: Server = createServer((socket) => socket.destroy());
+    const clients: ReturnType<typeof createPrismaClient>[] = [];
+    const apps: ReturnType<typeof buildApp>[] = [];
+
+    const appFor = (url: string) => {
+      const prisma = createPrismaClient(url, logger, {
+        max: 2,
+        connectTimeoutMs: 1_000,
+        statementTimeoutMs: 1_000,
+      });
+      const app = buildApp(createContainer({ logger, prisma }));
+      clients.push(prisma);
+      apps.push(app);
+      return app;
+    };
+
+    beforeAll(async () => {
+      await new Promise<void>((resolve) => droppingServer.listen(0, '127.0.0.1', resolve));
+    });
+
+    afterAll(async () => {
+      await Promise.all(apps.map((app) => app.close()));
+      await Promise.all(clients.map((client) => client.$disconnect()));
+      await new Promise((resolve) => droppingServer.close(resolve));
+    });
+
+    it('maps a refused connection via `localhost` (ECONNREFUSED / P1001) to 503', async () => {
+      const app = appFor('postgresql://user:pass@localhost:1/down');
+
+      const response = await app.inject({ method: 'GET', url: '/inventory' });
+
+      expect(response.statusCode).toBe(503);
+      expect(response.json()).toMatchObject({ error: 'DATABASE_UNAVAILABLE' });
+    });
+
+    it('maps a connection dropped by the server during the handshake to 503', async () => {
+      const { port } = droppingServer.address() as AddressInfo;
+      const app = appFor(`postgresql://user:pass@127.0.0.1:${port}/dropping`);
+
+      const response = await app.inject({ method: 'GET', url: '/inventory' });
+
+      expect(response.statusCode).toBe(503);
+      expect(response.json()).toMatchObject({ error: 'DATABASE_UNAVAILABLE' });
     });
   });
 });
