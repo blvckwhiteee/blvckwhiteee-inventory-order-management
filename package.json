@@ -12,7 +12,7 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "test": "vitest run --dir test",
-    "test:db": "vitest run --config vitest.db.config.ts",
+    "test:db": "vitest run --config vitest.db.config.mts",
     "check": "npm run lint && npm run build && npm run test",
     "prepare": "husky",
     "db:migrate": "prisma migrate deploy",
