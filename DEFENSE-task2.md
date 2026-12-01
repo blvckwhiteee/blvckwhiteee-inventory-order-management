@@ -2,48 +2,45 @@
 
 ## Намір і критерії
 
-Повний HTTP API (`GET/POST /inventory`, `POST/GET /orders`, `GET /orders/:id`) спершу зроблено на In-Memory репозиторіях (`20f80d4`, перевірено через `app.inject` у `npm test`; режим запуску без БД `npm run start:memory` додано пізніше в `6510d5d`). Потім API переведено на PostgreSQL + Prisma v7 (`beff46d`), маршрути при цьому не змінювались. Критерії: [spec.md](./spec.md) §7.
+HTTP API (`GET/POST /inventory`, `POST/GET /orders`, `GET /orders/:id`) спершу зроблено на In-Memory репозиторіях (`20f80d4`, перевірено через `app.inject`; запуск без БД `npm run start:memory` додано в `6510d5d`). Потім API переведено на PostgreSQL + Prisma v7 (`beff46d`), маршрути не змінювались. Критерії: [spec.md](./spec.md) §7.
 
-## Топ-3, де V1 (`beff46d`) «зрізав кути»: відтворення, виправлення, правило
+## Топ-3, де V1 (`beff46d`) «зрізав кути»
 
-Кожен рядок відтворюється командою `npm run audit:repro -- <N>`. Вона створює тимчасовий `git worktree` і окрему базу `*_audit`, проганяє тест «до» (очікує падіння) і «після» (очікує проходження).
+Команда `npm run audit:repro -- <N>` створює тимчасовий `git worktree` і окрему базу. Пункт зараховується, лише якщо «до» падають саме перелічені тести, а «після» проходять усі.
 
-| # | V1 проти spec | Відтворення «до» | Виправлення | Першопричина → правило |
+| # | V1 проти spec | Відтворення «до» | Виправлення | Правило в `standards/dod.md` |
 | --- | --- | --- | --- | --- |
-| **1** | **N+1:** `findAll()` читав `orderItem` окремо для кожного замовлення, запити до БД не логувалися (§5.3) | `-- 1`: на `9b407d2` з V1-репозиторієм із `beff46d` (логування з'явилося лише у виправленні) отримуємо 1 + 4 операції замість 1 | `9b407d2`: один `findMany` з `include` і логування `query.$allOperations`. `8dab689`: списання одним `UPDATE ... FROM (VALUES ...)`, однакова кількість операцій для 1 і 5 позицій | Цикл запитів не був заборонений → `dod.md`: «списки й групові операції — одним запитом» |
-| **2** | **ACID:** `findUnique` → перевірка в JS → `update` без транзакції, ключ перевірявся поза транзакцією (§5.2, §7) | `-- 2`: `beff46d` + тест з `49eabf8`: 12/12 замовлень при залишку 5, 2 замовлення на один ключ, часткове списання (3 замість 5) | `49eabf8`: Unit of Work (tx в ALS), атомарне списання, ключ у транзакції. `ae8c32a`: `reserveStock` атомарний сам по собі. `4090db3`: ключ унікальний для користувача. `367b293`: `422` на інше тіло. `36e90e2`: ретраї лише `40001`/`40P01` і гонки ключа | Атомарність трималась на домовленості → `dod.md` і spec §5.2: «межу транзакції задає сервіс через `ITransactionManager`; `$transaction` і SQL — лише в `src/db/` і репозиторіях» |
-| **3** | **Збої БД:** будь-яка помилка Prisma → `500` (§6) | `-- 3`: `49eabf8` + тест з `d4df562`: невідомий користувач → `500` замість `404` | `d4df562`: мапінг у `setErrorHandler`. `529639a`: таймаути пулу. `df2d5c8` / `fb22a8f`: логи пулу та commit/rollback. `dc51b6c`: `ECONNREFUSED` і обірване з'єднання → `503` (знайдено ручним `docker compose stop`: було `500`) | Сценарій «БД зникла» не перевірявся → `dod.md`: таймаути пулу, `traceId` у результаті транзакції |
+| **1** | **N+1:** `orderItem` читався окремо для кожного замовлення (§5.3) | 1 + 4 операції замість 1 (V1-репозиторій на `9b407d2`, бо логування БД з'явилось лише там) | `9b407d2`: один `findMany` з `include` + лог кожного запиту з `traceId` | Списки й групові операції — одним запитом |
+| **2** | **ACID:** списання без транзакції, ключ перевірявся поза нею (§5.2) | 12/12 замовлень при залишку 5, 2 замовлення на один ключ, часткове списання | `49eabf8`: Unit of Work (tx в ALS), атомарне списання, ключ у транзакції | Межу транзакції задає сервіс через `ITransactionManager` |
+| **3** | **Збої БД:** будь-яка помилка Prisma → `500` (§6) | невідомий користувач → `500` замість `404` | `d4df562`: мапінг у глобальному `setErrorHandler` | Таймаути пулу, `traceId` у результаті транзакції, події пулу поза контекстом запиту |
 
-Інші виправлення після рев'ю:
-- `97b28c7`: коди помилок Fastify приведено до spec;
-- `d7049b9`: демо-сід і приклади `curl`;
-- `d6b3aae`: окрема `TEST_DATABASE_URL`;
-- `bd60fee`: порядок перевірок і FK користувача в обох режимах;
-- `0701320`: прибрано попередження Vitest.
+Пов'язані коміти:
+- **1:** `8dab689`;
+- **2:** `ae8c32a`, `4090db3`, `367b293`, `36e90e2`, `0c96abd`, `b6f27e4`;
+- **3:** `529639a`, `fb22a8f`, `dc51b6c` (`ECONNREFUSED` → `503`, знайдено ручним `docker compose stop`), `efd72f1`.
 
-## Поведінка на збоях БД
+## Поведінка на збоях БД (повна матриця: spec §6)
 
-| Збій | Відповідь | Лог (усі рядки з `traceId`) |
-| --- | --- | --- |
-| `P2002` | `409 SKU_ALREADY_EXISTS`; для гонки однакового ключа — повтор транзакції → `200` | `db query failed`, `transaction rolled back` |
-| `P2003` (FK користувача) | `404 USER_NOT_FOUND`, rollback списання | те саме |
-| `P2025` | `404 RECORD_NOT_FOUND`: поточні запити його не кидають, мапінг лишено як захисну сітку (unit-тест) | `database error` |
-| Втрата з'єднання (`P1001`, `ECONNREFUSED`, `Connection terminated unexpectedly`, таймаут підключення) | `503 DATABASE_UNAVAILABLE` + `Retry-After: 1` за ≤ `DB_CONNECT_TIMEOUT_MS` | `db pool error`, `database error` |
-| `statement_timeout` (`57014`) / `P2034` після 3 повторів | `503 DATABASE_TIMEOUT` / `503 TRANSACTION_CONFLICT` | `transaction retry`, `transaction rolled back` |
+| Збій | Відповідь |
+| --- | --- |
+| БД недоступна або таймаут (`P1001`, `ECONNREFUSED`, обрив з'єднання, `57014`) | `503` + `Retry-After: 1` |
+| FK користувача (`P2003`) | `404 USER_NOT_FOUND`, списання відкочується |
+| Гонка однакового `Idempotency-Key` (`P2002`) | повтор транзакції → `200` з наявним замовленням |
 
-## Ключові рішення
+Помилка запиту логується рядком `database error` з `traceId` цього запиту. Помилка простою пулу (`db pool error`) не належить жодному запиту, тому логується з `traceId: system` (`efd72f1`).
 
-* [adr/02-database-and-orm.md](./adr/02-database-and-orm.md): PostgreSQL + Prisma v7 проти Drizzle / TypeORM / сирого `pg`.
-* [adr/03-dependency-and-context-management.md](./adr/03-dependency-and-context-management.md): Constructor DI + AsyncLocalStorage (`traceId`, `userId`, tx-клієнт) проти NestJS DI, DI-контейнера та ручного протягування параметрів. Межу транзакції задає сервіс через `ITransactionManager`, а `$transaction` викликається лише в `src/db/prisma-unit-of-work.ts`.
+## Ключове рішення
+
+* [adr/02-database-and-orm.md](./adr/02-database-and-orm.md): PostgreSQL + Prisma v7 проти Drizzle / TypeORM / сирого `pg`. Тут же описано компроміс: списання сирим SQL одним запитом.
+* [adr/03-dependency-and-context-management.md](./adr/03-dependency-and-context-management.md): Constructor DI + AsyncLocalStorage (`traceId`, `userId`, tx-клієнт) проти NestJS DI і ручного протягування параметрів.
 
 ## Перевірка
 
-* **Чистий клон без `.env` і Docker:** `npm ci && npm run check` → exit `0`, жодного `warn`/`error`; `vitest run --dir test`: 9 файлів, **76 passed**.
-* **PostgreSQL:** `docker compose up -d && npm run test:db` (база `TEST_DATABASE_URL`) → 5 файлів, **18 passed**. Робоча база `DATABASE_URL` до і після прогону однакова (`Inventory|Order|User = 5|1|2`).
-* **Аудит:** `npm run audit:repro` → 3/3 `REPRODUCED: fails before the fix, passes after`.
-* **Вручну за README на чистій базі:**
-  * `db:seed` створив 1 користувача і 3 товари;
-  * `POST /inventory` → `201`, `POST /orders` → `201`, повтор → `200`;
-  * нестача товару → `409`, зламаний JSON → `400 VALIDATION_ERROR`;
-  * `docker compose stop postgres` → `GET /inventory` дає `503` з `Retry-After: 1`, у лозі `db pool error` і `database error` з `traceId` запиту.
-* **Версія коду, на якій виконано перевірку:** `dc51b6c`.
+1. **Чистий клон без `.env` і Docker:** `npm ci && npm run check` → exit `0`, без `warn`, 9 файлів, **78 passed**.
+2. **PostgreSQL:** `docker compose up -d && npm run test:db` → 5 файлів, **19 passed**, робоча база до і після прогону однакова. `npm run db:check-migrations` → `No difference detected`.
+3. **Аудит:** `npm run audit:repro` → 3/3 `REPRODUCED` (саме очікувані тести падають «до» і проходять «після»).
+4. **Вручну за README:**
+   * `POST /orders` → `201`, повтор → `200`, нестача → `409`, зламаний JSON → `400 VALIDATION_ERROR`;
+   * `docker compose stop postgres` → `GET /inventory` дає `503`; у лозі `database error` з `traceId` запиту і `db pool error` з `traceId: system`.
+
+**Версія, на якій виконано перевірку:** `2637c85`.
