@@ -16,7 +16,8 @@
     "check": "npm run lint && npm run build && npm run test",
     "prepare": "husky",
     "db:migrate": "prisma migrate deploy",
-    "db:seed": "npm run build && prisma db seed"
+    "db:seed": "npm run build && prisma db seed",
+    "audit:repro": "node scripts/reproduce-audit.mjs"
   },
   "lint-staged": {
     "*.ts": [
