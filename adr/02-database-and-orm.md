@@ -29,7 +29,7 @@ Accepted
   * *Мінуси:* ручні типи рядків (ризик розбіжності з БД), ручний мапінг результатів і транзакцій, власна система міграцій.
 
 ## Decision
-Обрано **PostgreSQL + Prisma v7** через `@prisma/adapter-pg`. Prisma-код і SQL живуть лише в репозиторіях (`*.prisma-repository.ts`) і `src/db/`; сервіси задають межу транзакції через `ITransactionManager`, а `$transaction` викликає `PrismaUnitOfWork` (ReadCommitted, до 3 повторів на serialization/deadlock і гонку `Idempotency-Key`). Списання всіх позицій — один атомарний `UPDATE ... FROM (VALUES ...) WHERE stockQuantity >= qty RETURNING id` через `$queryRaw`. У пулу задано таймаути підключення й запиту, помилки пулу логуються. Логування всіх запитів — розширення `query.$allOperations` у `src/db/prisma.ts`. Помилки мапить `src/db/db-error-mapper.ts` за кодом і назвою обмеження. CHECK `stockQuantity >= 0` додано вручну в SQL міграції.
+Обрано **PostgreSQL + Prisma v7** через `@prisma/adapter-pg`. Prisma-код і SQL живуть лише в репозиторіях (`*.prisma-repository.ts`) і `src/db/`; сервіси задають межу транзакції через `ITransactionManager`, а `$transaction` викликає `PrismaUnitOfWork` (ReadCommitted, до 3 повторів на serialization/deadlock і гонку `Idempotency-Key`). Списання всіх позицій — один атомарний `UPDATE ... FROM (VALUES ...) WHERE stockQuantity >= qty RETURNING id` через `$queryRaw`. Це свідомий виняток із драйвера «запити без ручних типів»: `updateMany` приймає одну умову й одне значення декременту на весь виклик, тож для позицій з різною кількістю знадобився б окремий запит на кожну (N+1 у транзакції). Сирий SQL дає один запит на будь-яку кількість позицій; параметри передаються через tagged template (`Prisma.sql` / `Prisma.join`), без конкатенації рядків. У пулу задано таймаути підключення й запиту, помилки пулу логуються. Логування всіх запитів — розширення `query.$allOperations` у `src/db/prisma.ts`. Помилки мапить `src/db/db-error-mapper.ts` за кодом і назвою обмеження. CHECK `stockQuantity >= 0` додано вручну в SQL міграції.
 
 ## Consequences
 ### Positive
@@ -40,4 +40,5 @@ Accepted
 * `prisma generate` обов'язковий у `postinstall` і `build`; CI залежить від кодогенерації.
 * Інтерактивна транзакція тримає з'єднання з пулу до кінця; при великому навантаженні потрібно налаштовувати розмір пулу й `maxWait`.
 * Мапінг помилок прив'язаний до назв індексів (`Inventory_sku_key`, `Order_userId_fkey`) — перейменування в міграції потребує оновлення мапера.
+* Списання через `$queryRaw<{ id: string }[]>`: тип результату, назви таблиці й колонок (`"Inventory"`, `"stockQuantity"`) прописані вручну. Перейменування колонки в `schema.prisma` не зламає компіляцію; таку поломку ловлять лише інтеграційні тести (`test-db/transactions.db.test.ts`, `query-logging.db.test.ts`).
 * Транзитивна вразливість `effect` у Prisma CLI (dev-залежність), виправлення без даунгрейду Prisma поки немає.
