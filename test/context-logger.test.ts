@@ -3,7 +3,7 @@ import { buildApp } from '../src/app';
 import { createContainer } from '../src/container';
 import { createLogger } from '../src/utils/logger';
 import { AppError } from '../src/utils/AppError';
-import { USER_A, createItem, createTestStore, placeOrder } from './helpers';
+import { STAFF_ID, USER_A, createItem, createTestStore, placeOrder } from './helpers';
 
 interface LogLine {
   level: number;
@@ -100,6 +100,18 @@ describe('Context-bound logger', () => {
       expect(line.userId).toBeUndefined();
       expect(line.correlationId).toBeUndefined();
     }
+  });
+
+  it('attributes inventory changes to the initiator: "inventory item created" carries userId', async () => {
+    const { app, lines } = setup();
+
+    await createItem(app, { sku: 'LOG-STAFF', stockQuantity: 1 });
+    await app.close();
+
+    expect(lines.find((line) => line.msg === 'inventory item created')).toMatchObject({
+      userId: STAFF_ID,
+      traceId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
   });
 
   it('marks log lines written outside a request with traceId "system"', async () => {

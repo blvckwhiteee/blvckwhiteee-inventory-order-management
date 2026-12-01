@@ -1,5 +1,6 @@
 import type { ITransactionManager } from '../../db/transaction';
 import { AppError } from '../../utils/AppError';
+import type { IAccessService } from '../users/users.types';
 import type { AppLogger } from '../../utils/logger';
 import type {
   CreateInventoryItemInput,
@@ -14,6 +15,7 @@ export class InventoryService implements IInventoryService {
   constructor(
     private readonly inventoryRepository: IInventoryRepository,
     private readonly transactions: ITransactionManager,
+    private readonly access: IAccessService,
     private readonly logger: AppLogger,
   ) {}
 
@@ -21,7 +23,9 @@ export class InventoryService implements IInventoryService {
     return this.inventoryRepository.findAll();
   }
 
+  /** Catalog changes are a STAFF-only business operation. */
   async create(input: CreateInventoryItemInput): Promise<InventoryItem> {
+    await this.access.requireRole('STAFF');
     if (await this.inventoryRepository.findBySku(input.sku)) {
       throw new AppError(409, `SKU "${input.sku}" already exists`, 'SKU_ALREADY_EXISTS');
     }

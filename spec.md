@@ -12,7 +12,7 @@ HTTP API складу й замовлень: облік залишків і оф
 | --- | --- | --- |
 | Inventory | Каталог товарів і залишки, атомарне резервування | Немає |
 | Orders | Оформлення й перегляд замовлень, ідемпотентність | `IInventoryService` (не БД Inventory напряму) |
-| Users | Власник замовлення (`userId` з контексту запиту) | Немає |
+| Users | Ролі `CUSTOMER` / `STAFF`, перевірка доступу ініціатора (`IAccessService`) | Немає; Inventory залежить від `IAccessService`, Orders від Users не залежить (власника перевіряє FK) |
 
 Шари: **Routes** (HTTP + валідація входу/виходу) → **Services** (бізнес-логіка, міжмодульні виклики) → **Repositories** (Prisma/SQL). Межу транзакції задає сервіс лише через абстракцію `ITransactionManager` і не знає про Prisma; `$transaction` викликається тільки в `src/db/prisma-unit-of-work.ts`, SQL — тільки в `src/db/` та `*.prisma-repository.ts`. `traceId` і `userId` передаються через `AsyncLocalStorage`, залежності — через конструктори (Composition Root).
 
@@ -25,7 +25,7 @@ HTTP API складу й замовлень: облік залишків і оф
 | Метод і шлях | Вхід | Успіх | Помилки |
 | --- | --- | --- | --- |
 | `GET /inventory` | — | `200` `[{ id, sku, name, stockQuantity }]`, сортування за `sku` | `503` |
-| `POST /inventory` | body `{ sku: string(1..64), name: string(1..200), stockQuantity: int ≥ 0 }` | `201` створений товар | `400` валідація, `409 SKU_ALREADY_EXISTS`, `503` |
+| `POST /inventory` | заголовок `x-user-id` (uuid, роль `STAFF`); body `{ sku: string(1..64), name: string(1..200), stockQuantity: int ≥ 0 }` | `201` створений товар | `400` валідація або немає `x-user-id`, `403 FORBIDDEN` (не `STAFF` або невідомий), `409 SKU_ALREADY_EXISTS`, `503` |
 | `POST /orders` | заголовки `x-user-id` (uuid), `Idempotency-Key` (8..128 символів); body `{ items: [{ inventoryId: uuid, quantity: int ≥ 1 }] }` (1..50 позицій, без дублікатів `inventoryId`) | `201` `{ id, userId, status, createdAt, items[] }`; повтор того самого користувача з тим самим ключем — `200` і те саме замовлення без повторного списання. Ключ унікальний у межах користувача: такий самий ключ іншого користувача створює окреме замовлення. Повтор із тим самим ключем, але іншими `items` — `422` | `400`, `404 USER_NOT_FOUND`/`INVENTORY_NOT_FOUND`, `409 INSUFFICIENT_STOCK`, `422 IDEMPOTENCY_KEY_REUSED`, `503` |
 | `GET /orders` | заголовок `x-user-id` | `200` замовлення користувача з позиціями, від нових до старих | `400`, `503` |
 | `GET /orders/:id` | заголовок `x-user-id`, `id` (uuid) | `200` замовлення з позиціями | `400`, `404 ORDER_NOT_FOUND` (зокрема чуже замовлення), `503` |
@@ -82,6 +82,7 @@ erDiagram
 
 | HTTP | Код | Причина |
 | --- | --- | --- |
+| `403` | `FORBIDDEN` | Ініціатор зміни складу не має ролі `STAFF` або невідомий (однакова відповідь, щоб не розкривати існування id) |
 | `400` | `VALIDATION_ERROR` | Невалідне тіло, параметри або заголовки (`x-user-id`, `Idempotency-Key`), зламаний або порожній JSON |
 | `422` | `IDEMPOTENCY_KEY_REUSED` | Той самий `Idempotency-Key` повторно використано з іншим тілом запиту |
 | `413`, `415` | `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE` | Тіло більше за ліміт Fastify; `content-type` не `application/json` |

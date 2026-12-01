@@ -1,6 +1,7 @@
 import type { InventoryItem } from '../modules/inventory/inventory.types';
 import type { OrderStatus } from '../modules/orders/orders.types';
-import { DEMO_INVENTORY, DEMO_USER } from './demo-data';
+import type { UserRole } from '../modules/users/users.types';
+import { DEMO_INVENTORY, DEMO_STAFF, DEMO_USER } from './demo-data';
 
 export interface OrderRecord {
   id: string;
@@ -17,13 +18,13 @@ export interface OrderRecord {
 export class InMemoryStore {
   readonly inventory = new Map<string, InventoryItem>();
   readonly orders = new Map<string, OrderRecord>();
-  /** Known user ids: plays the role of the Order.userId foreign key. */
-  readonly users = new Set<string>();
+  /** Known users and their roles: the User table (and the Order.userId foreign key). */
+  readonly users = new Map<string, UserRole>();
 
   /** Store pre-filled with the static demo inventory (no database needed). */
   static withDemoData(): InMemoryStore {
     const store = new InMemoryStore();
-    store.users.add(DEMO_USER.id);
+    [DEMO_USER, DEMO_STAFF].forEach((user) => store.users.set(user.id, user.role));
     DEMO_INVENTORY.forEach((item) => store.inventory.set(item.id, { ...item }));
     return store;
   }

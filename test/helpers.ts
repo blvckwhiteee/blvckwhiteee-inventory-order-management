@@ -5,12 +5,15 @@ import { createLogger } from '../src/utils/logger';
 
 export const USER_A = '11111111-1111-4111-8111-111111111111';
 export const USER_B = '22222222-2222-4222-8222-222222222222';
+/** Warehouse staff: the only role allowed to change the inventory. */
+export const STAFF_ID = '33333333-3333-4333-8333-333333333303';
 
-/** Empty store that knows USER_A and USER_B (like rows in the User table). */
+/** Empty store with customers USER_A, USER_B and STAFF_ID (like rows in the User table). */
 export const createTestStore = (): InMemoryStore => {
   const store = new InMemoryStore();
-  store.users.add(USER_A);
-  store.users.add(USER_B);
+  store.users.set(USER_A, 'CUSTOMER');
+  store.users.set(USER_B, 'CUSTOMER');
+  store.users.set(STAFF_ID, 'STAFF');
   return store;
 };
 
@@ -30,6 +33,7 @@ export const createItem = async (
   const response = await app.inject({
     method: 'POST',
     url: '/inventory',
+    headers: { 'x-user-id': STAFF_ID },
     payload: { name: `Item ${body.sku}`, ...body },
   });
   if (response.statusCode !== 201) {

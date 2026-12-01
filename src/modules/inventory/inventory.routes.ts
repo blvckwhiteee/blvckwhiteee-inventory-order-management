@@ -13,6 +13,15 @@ const inventoryItemSchema = {
   },
 } as const;
 
+/** Changes to the inventory are attributed to (and authorized for) this user. */
+const initiatorHeadersSchema = {
+  type: 'object',
+  required: ['x-user-id'],
+  properties: {
+    'x-user-id': { type: 'string', format: 'uuid' },
+  },
+} as const;
+
 const createInventoryBodySchema = {
   type: 'object',
   required: ['sku', 'name', 'stockQuantity'],
@@ -35,7 +44,13 @@ export const inventoryRoutes =
 
     app.post<{ Body: CreateInventoryItemInput }>(
       '/inventory',
-      { schema: { body: createInventoryBodySchema, response: { 201: inventoryItemSchema } } },
+      {
+        schema: {
+          headers: initiatorHeadersSchema,
+          body: createInventoryBodySchema,
+          response: { 201: inventoryItemSchema },
+        },
+      },
       async (request, reply) => {
         const item = await inventoryService.create(request.body);
         return reply.code(201).send(item);

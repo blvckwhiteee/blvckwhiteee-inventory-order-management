@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { App } from '../src/app';
-import { USER_A, USER_B, createItem, placeOrder } from '../test/helpers';
+import { STAFF_ID, USER_A, USER_B, createItem, placeOrder } from '../test/helpers';
 import { createDbApp, createUser, prisma, resetDatabase } from './db-helpers';
 
 describe('Database failures on PostgreSQL', () => {
@@ -46,12 +46,26 @@ describe('Database failures on PostgreSQL', () => {
     expect(response.json()).toMatchObject({ error: 'INSUFFICIENT_STOCK' });
   });
 
+  it('denies inventory changes to a CUSTOMER (role read from the User table) with 403', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/inventory',
+      headers: { 'x-user-id': USER_A },
+      payload: { sku: 'ERR-ROLE', name: 'Role', stockQuantity: 1 },
+    });
+
+    expect(response.statusCode).toBe(403);
+    expect(response.json()).toMatchObject({ error: 'FORBIDDEN' });
+    expect(await prisma.inventory.count()).toBe(0);
+  });
+
   it('concurrent creates of one sku yield a single 201 and 409 SKU_ALREADY_EXISTS for the rest', async () => {
     const responses = await Promise.all(
       Array.from({ length: 5 }, () =>
         app.inject({
           method: 'POST',
           url: '/inventory',
+          headers: { 'x-user-id': STAFF_ID },
           payload: { sku: 'ERR-DUP', name: 'Race', stockQuantity: 1 },
         }),
       ),

@@ -37,7 +37,7 @@ Accepted
 ## Consequences
 ### Positive
 * Усі рядки запиту — від хука до SQL-логів розширення Prisma — мають однаковий `traceId` (перевірено тестами `context-logger` і `query-logging`).
-* Сервіси не знають про Prisma: `OrdersService` залежить від `IOrdersRepository`, `IInventoryService`, `ITransactionManager`.
+* Сервіси не знають про Prisma: `OrdersService` залежить від `IOrdersRepository`, `IInventoryService`, `ITransactionManager`; `InventoryService` для перевірки доступу — від `IAccessService` (модуль Users), який читає роль ініціатора з `userId` у контексті.
 * Unit-тести збирають той самий граф з In-Memory реалізаціями без Docker.
 ### Negative
 * Контекст неявний: виклик сервісу поза запитом дає `traceId: "system"` і `400` від `requireUserId()`; це треба пам'ятати у фонових задачах.

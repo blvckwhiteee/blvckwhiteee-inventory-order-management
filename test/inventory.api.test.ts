@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { App } from '../src/app';
-import { createItem, createTestApp } from './helpers';
+import { STAFF_ID, USER_A, createItem, createTestApp } from './helpers';
 
 describe('Inventory API (in-memory)', () => {
   let app: App;
@@ -42,11 +42,40 @@ describe('Inventory API (in-memory)', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/inventory',
+      headers: { 'x-user-id': STAFF_ID },
       payload: { sku: 'DUP', name: 'Again', stockQuantity: 1 },
     });
 
     expect(response.statusCode).toBe(409);
     expect(response.json()).toMatchObject({ error: 'SKU_ALREADY_EXISTS' });
+  });
+
+  describe('access: only STAFF changes the inventory', () => {
+    const body = { sku: 'ACCESS', name: 'Access', stockQuantity: 1 };
+
+    it('returns 400 without x-user-id', async () => {
+      const response = await app.inject({ method: 'POST', url: '/inventory', payload: body });
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ error: 'VALIDATION_ERROR' });
+    });
+
+    it.each([
+      ['a customer', USER_A],
+      ['an unknown user', '99999999-9999-4999-8999-999999999999'],
+    ])('returns 403 FORBIDDEN for %s', async (_name, userId) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/inventory',
+        headers: { 'x-user-id': userId },
+        payload: body,
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(response.json()).toMatchObject({ error: 'FORBIDDEN' });
+      const list = await app.inject({ method: 'GET', url: '/inventory' });
+      expect(list.json()).toEqual([]);
+    });
   });
 
   it.each([
@@ -56,7 +85,12 @@ describe('Inventory API (in-memory)', () => {
     { sku: 'EXTRA', name: 'Extra', stockQuantity: 1, price: 10 },
     { name: 'No sku', stockQuantity: 1 },
   ])('POST /inventory rejects invalid body %j with 400', async (payload) => {
-    const response = await app.inject({ method: 'POST', url: '/inventory', payload });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/inventory',
+      headers: { 'x-user-id': STAFF_ID },
+      payload,
+    });
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ error: 'VALIDATION_ERROR' });
