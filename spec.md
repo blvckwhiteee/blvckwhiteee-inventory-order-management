@@ -14,7 +14,7 @@ HTTP API складу й замовлень: облік залишків і оф
 | Orders | Оформлення й перегляд замовлень, ідемпотентність | `IInventoryService` (не БД Inventory напряму) |
 | Users | Власник замовлення (`userId` з контексту запиту) | Немає |
 
-Шари: **Routes** (HTTP + валідація входу/виходу) → **Services** (бізнес-логіка, міжмодульні виклики) → **Repositories** (Prisma, транзакції). `traceId` і `userId` передаються через `AsyncLocalStorage`, залежності — через конструктори (Composition Root).
+Шари: **Routes** (HTTP + валідація входу/виходу) → **Services** (бізнес-логіка, міжмодульні виклики) → **Repositories** (Prisma/SQL). Межу транзакції задає сервіс лише через абстракцію `ITransactionManager` і не знає про Prisma; `$transaction` викликається тільки в `src/db/prisma-unit-of-work.ts`, SQL — тільки в `src/db/` та `*.prisma-repository.ts`. `traceId` і `userId` передаються через `AsyncLocalStorage`, залежності — через конструктори (Composition Root).
 
 *Аудит залежностей (Завдання 1):* у першій версії `Orders` залежав від `Users`; виправлено — `Orders` отримує лише `userId` з контексту.
 
@@ -66,13 +66,16 @@ erDiagram
 ## 5. Ключові запити
 
 1. **Каталог:** `inventory.findMany({ orderBy: { sku: 'asc' } })`.
-2. **Оформлення замовлення** — одна `prisma.$transaction`:
+2. **Оформлення замовлення** — одна транзакція, яку відкриває `OrdersService` через `ITransactionManager.run()` (реалізація: `PrismaUnitOfWork` → `prisma.$transaction`, ReadCommitted):
    1. `order.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } } })`: якщо знайдено і `requestHash` (sha256 від `items`, відсортованих за `inventoryId`) збігається, повернути наявне замовлення (`200`); якщо відрізняється — `422 IDEMPOTENCY_KEY_REUSED`.
    2. Усі позиції одним запитом: `UPDATE "Inventory" ... FROM (VALUES (id, qty), ...) WHERE stockQuantity >= qty RETURNING id` (`$queryRaw` у репозиторії). Повернуто менше рядків, ніж позицій → один `findMany` по невдалих id: немає товару → `404`, бракує → `409`; транзакція відкочується. Кількість запитів не залежить від кількості позицій.
    3. `order.create({ data: { userId, idempotencyKey, requestHash, items: { create: [...] } } })`. Існування користувача перевіряє лише FK `Order_userId_fkey` (`P2003` → `404 USER_NOT_FOUND`, rollback): Orders не залежить від модуля Users (рішення Завдання 1). In-memory режим повторює цей контракт набором відомих `userId`.
+   4. Гонка двох однакових ключів одного користувача: `P2002` на `Order_userId_idempotencyKey_key` → повтор транзакції, який читає й повертає наявне замовлення.
+
+   **Одна транзакція на два модулі.** `PrismaUnitOfWork.run()` кладе tx-клієнт в AsyncLocalStorage, а всі репозиторії беруть `unitOfWork.client`, тож автоматично працюють у ній. `OrdersService` не звертається до таблиці `Inventory`: він викликає `IInventoryService.reserveStock()`, чий власний `transactions.run()` бачить активну транзакцію й приєднується до неї (поза замовленням `reserveStock` відкриває власну). Будь-яка `AppError` відкочує і списання, і замовлення.
 
    **Порядок перевірок:** валідація (`400`) → дублікати `inventoryId` (`400`) → `Idempotency-Key` (`200`/`422`) → товар і залишок (`404`/`409`) → користувач (`404`). Тому невідомий користувач із нестачею товару отримує `409`, а не `404`.
-   4. Гонка двох однакових ключів одного користувача: `P2002` на `Order_userId_idempotencyKey_key` → повтор транзакції, який читає й повертає наявне замовлення.
+
 3. **Замовлення користувача:** `order.findMany({ where: { userId }, include: { items: { include: { inventory: true } } } })` — один запит, без N+1.
 
 ## 6. Матриця помилок
@@ -96,6 +99,6 @@ erDiagram
 - [ ] Усі сценарії з розділу 3 повертають описані коди та форму відповіді.
 - [ ] Якщо будь-якої позиції бракує, транзакція відкочується повністю: залишки не змінюються, замовлення не створюється.
 - [ ] Повторний `POST /orders` з тим самим `Idempotency-Key` не списує товар удруге й повертає те саме замовлення.
-- [ ] `Orders` звертається до залишків лише через `IInventoryService`; SQL і транзакції є тільки в репозиторіях.
+- [ ] `Orders` звертається до залишків лише через `IInventoryService`; сервіси задають межу транзакції лише через `ITransactionManager` і не знають про Prisma; `$transaction` і SQL є тільки в `src/db/` та `*.prisma-repository.ts`.
 - [ ] Кожен рядок логу (зокрема операції з БД) містить `traceId`; помилки обробляє єдиний глобальний `setErrorHandler`.
 - [ ] `npm ci && npm run check` зелений без запущеного Docker; тести з реальною БД запускаються окремо (`npm run test:db`) на власній базі `TEST_DATABASE_URL` і не змінюють робочу.

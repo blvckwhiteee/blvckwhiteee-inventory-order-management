@@ -29,7 +29,7 @@ Accepted
   * *Мінуси:* ручні типи рядків (ризик розбіжності з БД), ручний мапінг результатів і транзакцій, власна система міграцій.
 
 ## Decision
-Обрано **PostgreSQL + Prisma v7** через `@prisma/adapter-pg`. Prisma-код живе лише в репозиторіях (`*.prisma-repository.ts`) і `src/db/`. Списання — атомарний `updateMany` з `stockQuantity: { gte: qty }` у `$transaction` (ReadCommitted, до 3 повторів на `P2034`/`P2002`). Логування всіх запитів — розширення `query.$allOperations` у `src/db/prisma.ts`. Помилки мапить `src/db/db-error-mapper.ts` за кодом і назвою обмеження. CHECK `stockQuantity >= 0` додано вручну в SQL міграції.
+Обрано **PostgreSQL + Prisma v7** через `@prisma/adapter-pg`. Prisma-код і SQL живуть лише в репозиторіях (`*.prisma-repository.ts`) і `src/db/`; сервіси задають межу транзакції через `ITransactionManager`, а `$transaction` викликає `PrismaUnitOfWork` (ReadCommitted, до 3 повторів на serialization/deadlock і гонку `Idempotency-Key`). Списання всіх позицій — один атомарний `UPDATE ... FROM (VALUES ...) WHERE stockQuantity >= qty RETURNING id` через `$queryRaw`. У пулу задано таймаути підключення й запиту, помилки пулу логуються. Логування всіх запитів — розширення `query.$allOperations` у `src/db/prisma.ts`. Помилки мапить `src/db/db-error-mapper.ts` за кодом і назвою обмеження. CHECK `stockQuantity >= 0` додано вручну в SQL міграції.
 
 ## Consequences
 ### Positive
