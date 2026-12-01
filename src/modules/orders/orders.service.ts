@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { ITransactionManager } from '../../db/transaction';
+import { assertUniqueInventoryIds } from '../inventory/stock-reservation';
 import type { IInventoryService, StockReservation } from '../inventory/inventory.types';
 import { AppError } from '../../utils/AppError';
 import { requireUserId } from '../../utils/context';
@@ -24,10 +25,9 @@ export class OrdersService {
 
   async createOrder(idempotencyKey: string, items: StockReservation[]): Promise<CreateOrderResult> {
     const userId = requireUserId();
-    const ids = items.map((item) => item.inventoryId);
-    if (new Set(ids).size !== ids.length) {
-      throw new AppError(400, 'Each inventoryId may appear only once', 'VALIDATION_ERROR');
-    }
+    // Also checked here, before the Idempotency-Key lookup (spec 5.2 order):
+    // an invalid body must get 400, never a 200/422 replay for its key.
+    assertUniqueInventoryIds(items);
     const requestHash = requestFingerprint(items);
 
     // Idempotency check, stock decrement and order insert commit or roll back together.

@@ -23,4 +23,21 @@ describe('InventoryService.reserveStock called directly (outside OrdersService)'
     expect(store.inventory.get('a')?.stockQuantity).toBe(5);
     expect(store.inventory.get('b')?.stockQuantity).toBe(1);
   });
+
+  it('rejects a duplicated inventoryId with 400 instead of a misleading 409', async () => {
+    const store = new InMemoryStore();
+    store.inventory.set('a', { id: 'a', sku: 'A', name: 'A', stockQuantity: 5 });
+    const { inventoryService } = createContainer({
+      logger: createLogger({ level: 'silent' }),
+      store,
+    });
+
+    await expect(
+      inventoryService.reserveStock([
+        { inventoryId: 'a', quantity: 1 },
+        { inventoryId: 'a', quantity: 1 },
+      ]),
+    ).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR' });
+    expect(store.inventory.get('a')?.stockQuantity).toBe(5);
+  });
 });

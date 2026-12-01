@@ -8,6 +8,7 @@ import type {
   InventoryItem,
   StockReservation,
 } from './inventory.types';
+import { assertUniqueInventoryIds } from './stock-reservation';
 
 export class InventoryService implements IInventoryService {
   constructor(
@@ -33,7 +34,10 @@ export class InventoryService implements IInventoryService {
    * Atomic on its own: opens a transaction, or joins the caller's one
    * (OrdersService.createOrder). An AppError rolls back every decrement.
    */
-  reserveStock(items: StockReservation[]): Promise<void> {
+  async reserveStock(items: StockReservation[]): Promise<void> {
+    // The batched UPDATE decrements each row once, so duplicates would be
+    // reported as a confusing 409; reject them before opening a transaction.
+    assertUniqueInventoryIds(items);
     return this.transactions.run(() => this.reserveStockInTransaction(items));
   }
 
