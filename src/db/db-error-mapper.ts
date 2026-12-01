@@ -27,9 +27,9 @@ const CONNECTION_ERROR_KINDS = new Set([
 
 const UNIQUE_CONSTRAINT_ERRORS: Record<string, { code: string; message: string }> = {
   Inventory_sku_key: { code: 'SKU_ALREADY_EXISTS', message: 'SKU already exists' },
-  Order_idempotencyKey_key: {
+  Order_userId_idempotencyKey_key: {
     code: 'IDEMPOTENCY_KEY_CONFLICT',
-    message: 'Idempotency-Key is already used by another request',
+    message: 'A request with this Idempotency-Key is already being processed',
   },
 };
 

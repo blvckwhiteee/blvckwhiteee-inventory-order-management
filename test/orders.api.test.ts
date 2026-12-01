@@ -52,9 +52,9 @@ describe('Orders API (in-memory)', () => {
       expect(await stockOf(app, 'IDEM')).toBe(3);
     });
 
-    it('rejects an Idempotency-Key that belongs to another user with 409', async () => {
+    it('scopes Idempotency-Key per user: the same key from another user creates its own order', async () => {
       const item = await createItem(app, { sku: 'IDEM-2', stockQuantity: 5 });
-      await placeOrder(app, {
+      const first = await placeOrder(app, {
         idempotencyKey: 'shared-key-1',
         items: [{ inventoryId: item.id, quantity: 1 }],
       });
@@ -65,8 +65,10 @@ describe('Orders API (in-memory)', () => {
         items: [{ inventoryId: item.id, quantity: 1 }],
       });
 
-      expect(response.statusCode).toBe(409);
-      expect(response.json()).toMatchObject({ error: 'IDEMPOTENCY_KEY_CONFLICT' });
+      expect(response.statusCode).toBe(201);
+      expect(response.json()).toMatchObject({ userId: USER_B });
+      expect(response.json().id).not.toBe(first.json().id);
+      expect(await stockOf(app, 'IDEM-2')).toBe(3);
     });
 
     it('returns 409 and keeps stock when there is not enough stock', async () => {

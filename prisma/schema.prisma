@@ -27,12 +27,13 @@ model Inventory {
 model Order {
   id             String      @id @default(uuid())
   userId         String
-  idempotencyKey String      @unique
+  idempotencyKey String
   status         OrderStatus @default(CREATED)
   createdAt      DateTime    @default(now())
   user           User        @relation(fields: [userId], references: [id])
   items          OrderItem[]
 
+  @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
 }
 

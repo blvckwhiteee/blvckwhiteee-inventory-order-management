@@ -15,9 +15,9 @@ export class InMemoryOrdersRepository implements IOrdersRepository {
     return record ? this.toOrder(record) : null;
   }
 
-  async findByIdempotencyKey(idempotencyKey: string): Promise<Order | null> {
+  async findByIdempotencyKey(userId: string, idempotencyKey: string): Promise<Order | null> {
     const record = [...this.store.orders.values()].find(
-      (candidate) => candidate.idempotencyKey === idempotencyKey,
+      (candidate) => candidate.userId === userId && candidate.idempotencyKey === idempotencyKey,
     );
     this.logger.debug({ found: Boolean(record) }, 'orders.findByIdempotencyKey');
     return record ? this.toOrder(record) : null;

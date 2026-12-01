@@ -39,9 +39,9 @@ export class PrismaOrdersRepository implements IOrdersRepository {
     return row ? toOrder(row) : null;
   }
 
-  async findByIdempotencyKey(idempotencyKey: string): Promise<Order | null> {
+  async findByIdempotencyKey(userId: string, idempotencyKey: string): Promise<Order | null> {
     const row = await this.unitOfWork.client.order.findUnique({
-      where: { idempotencyKey },
+      where: { userId_idempotencyKey: { userId, idempotencyKey } },
       include: orderInclude,
     });
     this.logger.debug({ found: Boolean(row) }, 'orders.findByIdempotencyKey');

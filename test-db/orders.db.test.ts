@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { App } from '../src/app';
-import { USER_A, createItem, placeOrder } from '../test/helpers';
+import { USER_A, USER_B, createItem, placeOrder } from '../test/helpers';
 import { createDbApp, createUser, prisma, resetDatabase } from './db-helpers';
 
 describe('Orders API on PostgreSQL', () => {
@@ -72,6 +72,24 @@ describe('Orders API on PostgreSQL', () => {
     expect(second.json().id).toBe(first.json().id);
     const stored = await prisma.inventory.findUniqueOrThrow({ where: { id: item.id } });
     expect(stored.stockQuantity).toBe(3);
+  });
+
+  it('scopes Idempotency-Key per user (unique on userId + idempotencyKey)', async () => {
+    await createUser(USER_B);
+    const item = await createItem(app, { sku: 'DB-5', stockQuantity: 5 });
+    const items = [{ inventoryId: item.id, quantity: 1 }];
+
+    const own = await placeOrder(app, { idempotencyKey: 'db-shared-key', items });
+    const foreign = await placeOrder(app, {
+      userId: USER_B,
+      idempotencyKey: 'db-shared-key',
+      items,
+    });
+
+    expect(own.statusCode).toBe(201);
+    expect(foreign.statusCode).toBe(201);
+    expect(foreign.json().id).not.toBe(own.json().id);
+    expect(await prisma.order.count()).toBe(2);
   });
 
   it('returns 409 when stock is insufficient', async () => {

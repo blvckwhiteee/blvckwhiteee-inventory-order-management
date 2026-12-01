@@ -22,9 +22,11 @@ export class OrdersService {
 
     // Idempotency check, stock decrement and order insert commit or roll back together.
     const result = await this.transactions.run(async (): Promise<CreateOrderResult> => {
-      const existing = await this.ordersRepository.findByIdempotencyKey(idempotencyKey);
+      // Keys are scoped per user: another user's key never matches or leaks.
+      const existing = await this.ordersRepository.findByIdempotencyKey(userId, idempotencyKey);
       if (existing) {
-        return { order: this.assertOwner(existing, userId), replayed: true };
+        this.logger.info({ orderId: existing.id }, 'idempotent replay of existing order');
+        return { order: existing, replayed: true };
       }
 
       await this.inventoryService.reserveStock(items);
@@ -48,18 +50,6 @@ export class OrdersService {
     if (!order || order.userId !== userId) {
       throw new AppError(404, `Order ${id} not found`, 'ORDER_NOT_FOUND');
     }
-    return order;
-  }
-
-  private assertOwner(order: Order, userId: string): Order {
-    if (order.userId !== userId) {
-      throw new AppError(
-        409,
-        'Idempotency-Key is already used by another request',
-        'IDEMPOTENCY_KEY_CONFLICT',
-      );
-    }
-    this.logger.info({ orderId: order.id }, 'idempotent replay of existing order');
     return order;
   }
 }

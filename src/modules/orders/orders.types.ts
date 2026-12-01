@@ -33,7 +33,8 @@ export interface CreateOrderResult {
 
 export interface IOrdersRepository {
   findById(id: string): Promise<Order | null>;
-  findByIdempotencyKey(idempotencyKey: string): Promise<Order | null>;
+  /** Idempotency keys are unique per user. */
+  findByIdempotencyKey(userId: string, idempotencyKey: string): Promise<Order | null>;
   findAll(userId: string): Promise<Order[]>;
   create(input: CreateOrderInput): Promise<Order>;
 }

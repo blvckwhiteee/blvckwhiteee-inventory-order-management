@@ -23,7 +23,10 @@ describe('mapDatabaseError', () => {
       'SKU_ALREADY_EXISTS',
     ],
     [
-      knownError('P2002', adapterMeta({ constraint: { index: 'Order_idempotencyKey_key' } })),
+      knownError(
+        'P2002',
+        adapterMeta({ constraint: { index: 'Order_userId_idempotencyKey_key' } }),
+      ),
       409,
       'IDEMPOTENCY_KEY_CONFLICT',
     ],
