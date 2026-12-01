@@ -51,14 +51,14 @@ curl -s -X POST localhost:3000/inventory -H 'content-type: application/json' \
 
 # Замовлення -> 201; повтор з тим самим Idempotency-Key -> 200 і те саме замовлення
 curl -s -i -X POST localhost:3000/orders -H 'content-type: application/json' \
-  -H "x-user-id: $USER" -H 'idempotency-key: demo-order-0001' \
+  -H "x-user-id: $USER_ID" -H 'idempotency-key: demo-order-0001' \
   -d "{\"items\":[{\"inventoryId\":\"$BOLT\",\"quantity\":2}]}"
 
 # Нестача товару -> 409 INSUFFICIENT_STOCK
 curl -s -X POST localhost:3000/orders -H 'content-type: application/json' \
-  -H "x-user-id: $USER" -H 'idempotency-key: demo-order-0002' \
+  -H "x-user-id: $USER_ID" -H 'idempotency-key: demo-order-0002' \
   -d "{\"items\":[{\"inventoryId\":\"$WASHER\",\"quantity\":5}]}"
 
 # Замовлення користувача
-curl -s localhost:3000/orders -H "x-user-id: $USER"
+curl -s localhost:3000/orders -H "x-user-id: $USER_ID"
 ```
