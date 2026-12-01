@@ -41,8 +41,13 @@ export class PrismaInventoryRepository implements IInventoryRepository {
   /**
    * Atomic check-and-decrement of all order items in ONE statement (no query
    * per item): `stockQuantity >= qty` is evaluated under the row lock, so
-   * concurrent transactions cannot oversell. Values are sorted by id to keep
-   * a stable lock order; a remaining deadlock is retried by the unit of work.
+   * concurrent transactions cannot oversell.
+   *
+   * Sorting VALUES by id reduces, but does not rule out, deadlocks: in
+   * `UPDATE ... FROM (VALUES ...)` the join plan, not the VALUES order, decides
+   * the order in which rows are locked. A deadlock (40P01) is mapped by the
+   * adapter to TransactionWriteConflict, and PrismaUnitOfWork retries the whole
+   * transaction (up to 3 times).
    */
   async decrementStock(items: StockReservation[]): Promise<string[]> {
     const values = [...items]
