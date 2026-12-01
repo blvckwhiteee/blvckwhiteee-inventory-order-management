@@ -17,7 +17,8 @@
     "prepare": "husky",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "npm run build && prisma db seed",
-    "audit:repro": "node scripts/reproduce-audit.mjs"
+    "audit:repro": "node scripts/reproduce-audit.mjs",
+    "db:check-migrations": "prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code"
   },
   "lint-staged": {
     "*.ts": [

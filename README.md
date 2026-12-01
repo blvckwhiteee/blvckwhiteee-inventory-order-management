@@ -26,16 +26,19 @@ npm run db:migrate               # prisma migrate deploy
 npm run db:seed                  # демо-користувач і 3 товари (ідемпотентно)
 npm run build && npm start       # API на порту ${PORT:-3000}
 npm run test:db                  # інтеграційні тести на окремій базі TEST_DATABASE_URL
+npm run db:check-migrations      # міграції == schema.prisma (exit 0, інакше 2)
 ```
 
 `npm run test:db` сам створює базу з `TEST_DATABASE_URL` (за замовчуванням `inventory_test`), накатує міграції й очищує тільки її. Робоча база `DATABASE_URL` не змінюється. Без `TEST_DATABASE_URL` тести зупиняються з помилкою.
+
+`npm run db:check-migrations` застосовує всі міграції до порожньої бази `SHADOW_DATABASE_URL` і порівнює результат зі `schema.prisma` (`prisma migrate diff --exit-code`). Базу треба створити один раз: `docker compose exec postgres createdb -U admin inventory_shadow`.
 
 ## Приклади запитів
 
 Демо-користувач `00000000-0000-4000-8000-000000000001` і товари з фіксованими id однакові в обох режимах.
 
 ```bash
-USER=00000000-0000-4000-8000-000000000001
+USER_ID=00000000-0000-4000-8000-000000000001
 BOLT=10000000-0000-4000-8000-000000000001
 WASHER=10000000-0000-4000-8000-000000000003
 
