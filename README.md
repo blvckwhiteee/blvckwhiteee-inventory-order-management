@@ -31,7 +31,7 @@ npm run test:db                  # інтеграційні тести на ок
 npm run db:check-migrations      # міграції == schema.prisma (exit 0, інакше 2)
 ```
 
-`npm run test:db` сам створює базу з `TEST_DATABASE_URL` (за замовчуванням `inventory_test`), накатує міграції й очищує тільки її. Робоча база `DATABASE_URL` не змінюється. Без `TEST_DATABASE_URL` тести зупиняються з помилкою.
+`npm run test:db` сам створює базу з `TEST_DATABASE_URL` (за замовчуванням `inventory_test`), накатує міграції й очищує тільки її. Робоча база `DATABASE_URL` не змінюється. Без `TEST_DATABASE_URL` тести зупиняються з помилкою. Однієї тестової бази досить: тести на БД ідуть послідовно (`fileParallelism: false`) і очищують базу перед кожним тестом; для паралельних прогонів (наприклад, кількох гілок у CI) достатньо задати кожному свій `TEST_DATABASE_URL`.
 
 `npm run db:check-migrations` застосовує всі міграції до порожньої бази `SHADOW_DATABASE_URL` і порівнює результат зі `schema.prisma` (`prisma migrate diff --exit-code`). Базу треба створити один раз: `docker compose exec postgres createdb -U admin inventory_shadow`.
 

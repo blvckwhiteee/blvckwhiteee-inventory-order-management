@@ -34,6 +34,12 @@ Accepted
 * `src/utils/logger.ts`: pino `mixin` додає `traceId`/`userId` з ALS у кожен рядок; вбудоване логування запитів Fastify вимкнене, бо воно писало до входу в контекст.
 * `src/db/prisma-unit-of-work.ts`: `$transaction` кладе tx-клієнт в окремий ALS; репозиторії беруть `unitOfWork.client` і автоматично приєднуються до транзакції.
 
+
+**Розміщення моделей (одна стратегія):**
+- доменні типи й контракти модуля — `src/modules/<module>/<module>.types.ts`;
+- схема БД — `prisma/schema.prisma` (міграції в `prisma/migrations`);
+- in-memory записи (`OrderRecord`, `InMemoryStore`) і демо-дані — `src/db/`, бо це деталі сховища, а не домену.
+
 ## Consequences
 ### Positive
 * Усі рядки запиту — від хука до SQL-логів розширення Prisma — мають однаковий `traceId` (перевірено тестами `context-logger` і `query-logging`).
