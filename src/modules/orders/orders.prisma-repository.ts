@@ -73,4 +73,15 @@ export class PrismaOrdersRepository implements IOrdersRepository {
     this.logger.debug({ orderId: row.id, itemCount: row.items.length }, 'orders.create');
     return toOrder(row);
   }
+
+  async markCancelled(id: string): Promise<boolean> {
+    // The status condition is re-checked under the row lock, so of two concurrent
+    // cancellations only one matches; the other sees CANCELLED and gets count 0.
+    const { count } = await this.unitOfWork.client.order.updateMany({
+      where: { id, status: 'CREATED' },
+      data: { status: 'CANCELLED' },
+    });
+    this.logger.debug({ orderId: id, cancelled: count === 1 }, 'orders.markCancelled');
+    return count === 1;
+  }
 }

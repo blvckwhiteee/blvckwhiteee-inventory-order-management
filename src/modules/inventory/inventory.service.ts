@@ -70,4 +70,34 @@ export class InventoryService implements IInventoryService {
       'INSUFFICIENT_STOCK',
     );
   }
+
+  /** STAFF-only: adds stock to one item atomically (`stockQuantity + quantity`). */
+  async restock(id: string, quantity: number): Promise<InventoryItem> {
+    await this.access.requireRole('STAFF');
+    const [updatedId] = await this.inventoryRepository.incrementStock([
+      { inventoryId: id, quantity },
+    ]);
+    if (!updatedId) {
+      throw new AppError(404, `Inventory item ${id} not found`, 'INVENTORY_NOT_FOUND');
+    }
+    const [item] = await this.inventoryRepository.findByIds([id]);
+    this.logger.info({ inventoryId: id, quantity }, 'inventory item restocked');
+    return item;
+  }
+
+  /**
+   * Returns reserved stock of a cancelled order in one statement. Atomic on its
+   * own and joins the caller's transaction: if any item cannot be updated, the
+   * whole cancellation rolls back.
+   */
+  async releaseStock(items: StockReservation[]): Promise<void> {
+    assertUniqueInventoryIds(items);
+    return this.transactions.run(async () => {
+      const released = await this.inventoryRepository.incrementStock(items);
+      if (released.length !== items.length) {
+        throw new AppError(500, 'Failed to return stock for every item', 'STOCK_RELEASE_FAILED');
+      }
+      this.logger.info({ itemCount: items.length }, 'stock released');
+    });
+  }
 }

@@ -23,7 +23,7 @@ npm run start:memory             # API на статичних демо-дани
 cp .env.example .env             # DATABASE_URL для локального PostgreSQL
 docker compose up -d             # PostgreSQL на порту ${POSTGRES_PORT:-5455}
 npm run db:migrate               # prisma migrate deploy
-npm run db:seed                  # демо-користувач і 3 товари (ідемпотентно)
+npm run db:seed                  # демо-покупець, працівник складу і 3 товари (ідемпотентно)
 npm run build && npm start       # API на порту ${PORT:-3000}
 npm run test:db                  # інтеграційні тести на окремій базі TEST_DATABASE_URL
 npm run db:check-migrations      # міграції == schema.prisma (exit 0, інакше 2)
@@ -35,22 +35,27 @@ npm run db:check-migrations      # міграції == schema.prisma (exit 0, і
 
 ## Приклади запитів
 
-Демо-користувач `00000000-0000-4000-8000-000000000001` і товари з фіксованими id однакові в обох режимах.
+Демо-дані з фіксованими id однакові в обох режимах: покупець `...0001` (`CUSTOMER`) і працівник складу `...0002` (`STAFF`).
 
 ```bash
-USER_ID=00000000-0000-4000-8000-000000000001
+USER_ID=00000000-0000-4000-8000-000000000001   # покупець (CUSTOMER)
+STAFF_ID=00000000-0000-4000-8000-000000000002  # працівник складу (STAFF)
 BOLT=10000000-0000-4000-8000-000000000001
 WASHER=10000000-0000-4000-8000-000000000003
 
 # Каталог
 curl -s localhost:3000/inventory
 
-# Новий товар -> 201
+# Новий товар і поповнення: лише STAFF -> 201 / 200; покупець -> 403; без x-user-id -> 400
 curl -s -X POST localhost:3000/inventory -H 'content-type: application/json' \
-  -d '{"sku":"SCREW-4","name":"Screw 4 mm","stockQuantity":10}'
+  -H "x-user-id: $STAFF_ID" -d '{"sku":"SCREW-4","name":"Screw 4 mm","stockQuantity":10}'
+curl -s -X POST localhost:3000/inventory/$BOLT/restock -H 'content-type: application/json' \
+  -H "x-user-id: $STAFF_ID" -d '{"quantity":5}'
+curl -s -X POST localhost:3000/inventory/$BOLT/restock -H 'content-type: application/json' \
+  -H "x-user-id: $USER_ID" -d '{"quantity":5}'
 
 # Замовлення -> 201; повтор з тим самим Idempotency-Key -> 200 і те саме замовлення
-curl -s -i -X POST localhost:3000/orders -H 'content-type: application/json' \
+curl -s -X POST localhost:3000/orders -H 'content-type: application/json' \
   -H "x-user-id: $USER_ID" -H 'idempotency-key: demo-order-0001' \
   -d "{\"items\":[{\"inventoryId\":\"$BOLT\",\"quantity\":2}]}"
 
@@ -58,6 +63,10 @@ curl -s -i -X POST localhost:3000/orders -H 'content-type: application/json' \
 curl -s -X POST localhost:3000/orders -H 'content-type: application/json' \
   -H "x-user-id: $USER_ID" -H 'idempotency-key: demo-order-0002' \
   -d "{\"items\":[{\"inventoryId\":\"$WASHER\",\"quantity\":5}]}"
+
+# Скасування -> 200, залишок повертається; повторне -> 409 ORDER_ALREADY_CANCELLED
+# (ORDER_ID - поле "id" з відповіді на створення замовлення)
+curl -s -X POST localhost:3000/orders/$ORDER_ID/cancel -H "x-user-id: $USER_ID"
 
 # Замовлення користувача
 curl -s localhost:3000/orders -H "x-user-id: $USER_ID"

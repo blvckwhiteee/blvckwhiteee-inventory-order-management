@@ -26,9 +26,11 @@ HTTP API складу й замовлень: облік залишків і оф
 | --- | --- | --- | --- |
 | `GET /inventory` | — | `200` `[{ id, sku, name, stockQuantity }]`, сортування за `sku` | `503` |
 | `POST /inventory` | заголовок `x-user-id` (uuid, роль `STAFF`); body `{ sku: string(1..64), name: string(1..200), stockQuantity: int ≥ 0 }` | `201` створений товар | `400` валідація або немає `x-user-id`, `403 FORBIDDEN` (не `STAFF` або невідомий), `409 SKU_ALREADY_EXISTS`, `503` |
+| `POST /inventory/:id/restock` | заголовок `x-user-id` (роль `STAFF`); body `{ quantity: int ≥ 1 }` | `200` товар з новим залишком (атомарний `+ quantity`) | `400`, `403 FORBIDDEN`, `404 INVENTORY_NOT_FOUND`, `503` |
 | `POST /orders` | заголовки `x-user-id` (uuid), `Idempotency-Key` (8..128 символів); body `{ items: [{ inventoryId: uuid, quantity: int ≥ 1 }] }` (1..50 позицій, без дублікатів `inventoryId`) | `201` `{ id, userId, status, createdAt, items[] }`; повтор того самого користувача з тим самим ключем — `200` і те саме замовлення без повторного списання. Ключ унікальний у межах користувача: такий самий ключ іншого користувача створює окреме замовлення. Повтор із тим самим ключем, але іншими `items` — `422` | `400`, `404 USER_NOT_FOUND`/`INVENTORY_NOT_FOUND`, `409 INSUFFICIENT_STOCK`, `422 IDEMPOTENCY_KEY_REUSED`, `503` |
 | `GET /orders` | заголовок `x-user-id` | `200` замовлення користувача з позиціями, від нових до старих | `400`, `503` |
 | `GET /orders/:id` | заголовок `x-user-id`, `id` (uuid) | `200` замовлення з позиціями | `400`, `404 ORDER_NOT_FOUND` (зокрема чуже замовлення), `503` |
+| `POST /orders/:id/cancel` | заголовок `x-user-id` (власник) | `200` замовлення зі статусом `CANCELLED`; залишки всіх позицій повертаються в тій самій транзакції | `400`, `404 ORDER_NOT_FOUND` (зокрема чуже), `409 ORDER_ALREADY_CANCELLED` (повторне, зокрема конкурентне скасування), `503` |
 
 ## 4. Схема БД
 
@@ -52,7 +54,7 @@ erDiagram
         uuid userId FK
         string idempotencyKey "UK (userId, idempotencyKey)"
         string requestHash "sha256 of sorted items"
-        string status
+        string status "CREATED | CANCELLED"
         datetime createdAt
     }
     ORDER_ITEM {
@@ -87,9 +89,9 @@ erDiagram
 | `422` | `IDEMPOTENCY_KEY_REUSED` | Той самий `Idempotency-Key` повторно використано з іншим тілом запиту |
 | `413`, `415` | `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE` | Тіло більше за ліміт Fastify; `content-type` не `application/json` |
 | `404` | `ORDER_NOT_FOUND`, `INVENTORY_NOT_FOUND`, `USER_NOT_FOUND`, `RECORD_NOT_FOUND` | Сутності немає або вона чужа; Prisma `P2025`, FK-порушення `P2003` (код за назвою обмеження) |
-| `409` | `INSUFFICIENT_STOCK`, `SKU_ALREADY_EXISTS`, `IDEMPOTENCY_KEY_CONFLICT` | Бракує залишку; Prisma `P2002` (код за назвою унікального індексу); `IDEMPOTENCY_KEY_CONFLICT` лише якщо гонка однакового ключа не розв'язалася за 3 повтори |
+| `409` | `INSUFFICIENT_STOCK`, `ORDER_ALREADY_CANCELLED`, `SKU_ALREADY_EXISTS`, `IDEMPOTENCY_KEY_CONFLICT` | Бракує залишку; Prisma `P2002` (код за назвою унікального індексу); `IDEMPOTENCY_KEY_CONFLICT` лише якщо гонка однакового ключа не розв'язалася за 3 повтори |
 | `503` | `DATABASE_UNAVAILABLE`, `DATABASE_TIMEOUT`, `TRANSACTION_CONFLICT` | Немає з'єднання (`P1001`, `P1008`, `P1017`, `P2024`, помилка ініціалізації, таймаут підключення пулу `DB_CONNECT_TIMEOUT_MS`, сокетні коди `ECONNREFUSED`/`ECONNRESET` та `Connection terminated unexpectedly` після зупинки сервера); запит перевищив `statement_timeout` (`57014`, `DB_STATEMENT_TIMEOUT_MS`); `P2034` після вичерпаних ретраїв. Заголовок `Retry-After: 1` |
-| `500` | `INTERNAL_SERVER_ERROR` | Будь-яка інша необроблена помилка (також код `AppError` за замовчуванням) |
+| `500` | `INTERNAL_SERVER_ERROR`, `STOCK_RELEASE_FAILED` | Будь-яка інша необроблена помилка (також код `AppError` за замовчуванням) |
 
 Внутрішні коди Fastify (`FST_ERR_*`) назовні не віддаються, вони лише в лозі (`fastifyCode`).
 
@@ -99,6 +101,8 @@ erDiagram
 
 - [ ] Усі сценарії з розділу 3 повертають описані коди та форму відповіді.
 - [ ] Якщо будь-якої позиції бракує, транзакція відкочується повністю: залишки не змінюються, замовлення не створюється.
+- [ ] Скасування повертає залишки рівно один раз (повтор і конкурентний повтор — `409`); якщо повернення не вдалося, статус замовлення не змінюється.
+- [ ] Склад змінює лише користувач з роллю `STAFF` (`403` інакше); ініціатор є в кожному рядку логу.
 - [ ] Повторний `POST /orders` з тим самим `Idempotency-Key` не списує товар удруге й повертає те саме замовлення.
 - [ ] `Orders` звертається до залишків лише через `IInventoryService`; сервіси задають межу транзакції лише через `ITransactionManager` і не знають про Prisma; `$transaction` і SQL є тільки в `src/db/` та `*.prisma-repository.ts`.
 - [ ] Кожен рядок логу (зокрема операції з БД) містить `traceId`; помилки обробляє єдиний глобальний `setErrorHandler`.

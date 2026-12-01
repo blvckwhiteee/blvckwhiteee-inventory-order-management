@@ -8,6 +8,7 @@ datasource db {
 
 enum OrderStatus {
   CREATED
+  CANCELLED
 }
 
 enum UserRole {

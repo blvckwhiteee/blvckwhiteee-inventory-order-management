@@ -59,4 +59,20 @@ export class InMemoryInventoryRepository implements IInventoryRepository {
     );
     return decremented;
   }
+
+  async incrementStock(items: StockReservation[]): Promise<string[]> {
+    const incremented = items.flatMap(({ inventoryId, quantity }) => {
+      const item = this.store.inventory.get(inventoryId);
+      if (!item) {
+        return [];
+      }
+      item.stockQuantity += quantity;
+      return [inventoryId];
+    });
+    this.logger.debug(
+      { requested: items.length, incremented: incremented.length },
+      'inventory.incrementStock',
+    );
+    return incremented;
+  }
 }

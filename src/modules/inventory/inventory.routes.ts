@@ -33,6 +33,19 @@ const createInventoryBodySchema = {
   },
 } as const;
 
+const idParamsSchema = {
+  type: 'object',
+  required: ['id'],
+  properties: { id: { type: 'string', format: 'uuid' } },
+} as const;
+
+const restockBodySchema = {
+  type: 'object',
+  required: ['quantity'],
+  additionalProperties: false,
+  properties: { quantity: { type: 'integer', minimum: 1 } },
+} as const;
+
 export const inventoryRoutes =
   (inventoryService: InventoryService): FastifyPluginAsync =>
   async (app) => {
@@ -55,5 +68,18 @@ export const inventoryRoutes =
         const item = await inventoryService.create(request.body);
         return reply.code(201).send(item);
       },
+    );
+
+    app.post<{ Params: { id: string }; Body: { quantity: number } }>(
+      '/inventory/:id/restock',
+      {
+        schema: {
+          headers: initiatorHeadersSchema,
+          params: idParamsSchema,
+          body: restockBodySchema,
+          response: { 200: inventoryItemSchema },
+        },
+      },
+      (request) => inventoryService.restock(request.params.id, request.body.quantity),
     );
   };

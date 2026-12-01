@@ -27,8 +27,12 @@ export interface IInventoryRepository {
    * roll back (missing item or insufficient stock).
    */
   decrementStock(items: StockReservation[]): Promise<string[]>;
+  /** Adds the quantities back in one operation and returns the ids that were updated. */
+  incrementStock(items: StockReservation[]): Promise<string[]>;
 }
 
 export interface IInventoryService {
   reserveStock(items: StockReservation[]): Promise<void>;
+  /** Returns reserved stock (order cancellation); atomic like reserveStock. */
+  releaseStock(items: StockReservation[]): Promise<void>;
 }

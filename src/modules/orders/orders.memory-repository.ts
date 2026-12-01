@@ -52,6 +52,16 @@ export class InMemoryOrdersRepository implements IOrdersRepository {
     return this.toOrder(record);
   }
 
+  async markCancelled(id: string): Promise<boolean> {
+    const record = this.store.orders.get(id);
+    const cancelled = record?.status === 'CREATED';
+    if (record && cancelled) {
+      record.status = 'CANCELLED';
+    }
+    this.logger.debug({ orderId: id, cancelled }, 'orders.markCancelled');
+    return cancelled;
+  }
+
   private toOrder(record: OrderRecord): Order {
     return {
       ...record,

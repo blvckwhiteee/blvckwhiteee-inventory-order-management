@@ -73,7 +73,32 @@ export class OrdersService {
   }
 
   async getById(id: string): Promise<Order> {
+    return this.findOwnOrder(id, requireUserId());
+  }
+
+  /**
+   * Cancels the initiator's own order and returns its stock: status change and
+   * stock return commit or roll back together. A second cancellation (also a
+   * concurrent one) gets 409 and returns nothing.
+   */
+  async cancelOrder(id: string): Promise<Order> {
     const userId = requireUserId();
+    const order = await this.transactions.run(async () => {
+      const existing = await this.findOwnOrder(id, userId);
+      if (!(await this.ordersRepository.markCancelled(id))) {
+        throw new AppError(409, `Order ${id} is already cancelled`, 'ORDER_ALREADY_CANCELLED');
+      }
+      await this.inventoryService.releaseStock(
+        existing.items.map(({ inventoryId, quantity }) => ({ inventoryId, quantity })),
+      );
+      return { ...existing, status: 'CANCELLED' as const };
+    });
+    this.logger.info({ orderId: id, itemCount: order.items.length }, 'order cancelled');
+    return order;
+  }
+
+  /** Another user's order is reported as missing (404), never as forbidden. */
+  private async findOwnOrder(id: string, userId: string): Promise<Order> {
     const order = await this.ordersRepository.findById(id);
     if (!order || order.userId !== userId) {
       throw new AppError(404, `Order ${id} not found`, 'ORDER_NOT_FOUND');

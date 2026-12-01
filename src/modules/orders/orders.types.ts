@@ -1,6 +1,6 @@
 import type { StockReservation } from '../inventory/inventory.types';
 
-export type OrderStatus = 'CREATED';
+export type OrderStatus = 'CREATED' | 'CANCELLED';
 
 export interface OrderItem {
   id: string;
@@ -41,4 +41,9 @@ export interface IOrdersRepository {
   findByIdempotencyKey(userId: string, idempotencyKey: string): Promise<Order | null>;
   findAll(userId: string): Promise<Order[]>;
   create(input: CreateOrderInput): Promise<Order>;
+  /**
+   * Atomic CREATED -> CANCELLED transition; false when the order is no longer
+   * CREATED (already cancelled, e.g. by a concurrent request).
+   */
+  markCancelled(id: string): Promise<boolean>;
 }

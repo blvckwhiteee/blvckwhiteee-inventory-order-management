@@ -121,4 +121,20 @@ export const ordersRoutes =
       },
       (request) => ordersService.getById(request.params.id),
     );
+
+    app.post<GetOrderRoute>(
+      '/orders/:id/cancel',
+      {
+        schema: {
+          headers: userHeadersSchema,
+          params: {
+            type: 'object',
+            required: ['id'],
+            properties: { id: { type: 'string', format: 'uuid' } },
+          },
+          response: { 200: orderSchema },
+        },
+      },
+      (request) => ordersService.cancelOrder(request.params.id),
+    );
   };

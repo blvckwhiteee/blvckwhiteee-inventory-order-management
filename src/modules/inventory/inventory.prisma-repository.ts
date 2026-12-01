@@ -50,14 +50,10 @@ export class PrismaInventoryRepository implements IInventoryRepository {
    * transaction (up to 3 times).
    */
   async decrementStock(items: StockReservation[]): Promise<string[]> {
-    const values = [...items]
-      .sort((a, b) => a.inventoryId.localeCompare(b.inventoryId))
-      .map(({ inventoryId, quantity }) => Prisma.sql`(${inventoryId}::text, ${quantity}::int)`);
-
     const rows = await this.unitOfWork.client.$queryRaw<{ id: string }[]>`
       UPDATE "Inventory" AS i
       SET "stockQuantity" = i."stockQuantity" - v.quantity
-      FROM (VALUES ${Prisma.join(values)}) AS v(id, quantity)
+      FROM (VALUES ${valuesOf(items)}) AS v(id, quantity)
       WHERE i.id = v.id AND i."stockQuantity" >= v.quantity
       RETURNING i.id`;
 
@@ -68,4 +64,29 @@ export class PrismaInventoryRepository implements IInventoryRepository {
     );
     return decremented;
   }
+
+  /** Same single-statement shape as decrementStock (restock, order cancellation). */
+  async incrementStock(items: StockReservation[]): Promise<string[]> {
+    const rows = await this.unitOfWork.client.$queryRaw<{ id: string }[]>`
+      UPDATE "Inventory" AS i
+      SET "stockQuantity" = i."stockQuantity" + v.quantity
+      FROM (VALUES ${valuesOf(items)}) AS v(id, quantity)
+      WHERE i.id = v.id
+      RETURNING i.id`;
+
+    const incremented = rows.map((row) => row.id);
+    this.logger.debug(
+      { requested: items.length, incremented: incremented.length },
+      'inventory.incrementStock',
+    );
+    return incremented;
+  }
 }
+
+/** `(id, qty), ...` rows sorted by id, passed as bound parameters. */
+const valuesOf = (items: StockReservation[]) =>
+  Prisma.join(
+    [...items]
+      .sort((a, b) => a.inventoryId.localeCompare(b.inventoryId))
+      .map(({ inventoryId, quantity }) => Prisma.sql`(${inventoryId}::text, ${quantity}::int)`),
+  );
