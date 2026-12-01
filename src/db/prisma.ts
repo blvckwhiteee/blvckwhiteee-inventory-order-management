@@ -38,6 +38,27 @@ export const createPoolErrorHandlers = (logger: AppLogger) => ({
   onConnectionError: (err: Error) => logger.error({ err }, 'db connection error'),
 });
 
+/**
+ * Size of a query result for the log, without logging the data itself:
+ * list -> length, { count } (updateMany/createMany/deleteMany) -> count,
+ * null -> 0, single record -> 1, number ($executeRaw) -> that number.
+ */
+export const affectedRows = (result: unknown): number => {
+  if (Array.isArray(result)) {
+    return result.length;
+  }
+  if (typeof result === 'number') {
+    return result;
+  }
+  if (result === null || result === undefined) {
+    return 0;
+  }
+  if (typeof result === 'object' && 'count' in result && typeof result.count === 'number') {
+    return result.count;
+  }
+  return 1;
+};
+
 export const elapsedMs = (startedAt: number): number =>
   Math.round((performance.now() - startedAt) * 100) / 100;
 
@@ -72,7 +93,15 @@ export const createPrismaClient = (
         return query(args).then(
           (result) => {
             logger.info(
-              { db: { model, operation, durationMs: elapsedMs(startedAt), status: 'ok' } },
+              {
+                db: {
+                  model,
+                  operation,
+                  durationMs: elapsedMs(startedAt),
+                  status: 'ok',
+                  rows: affectedRows(result),
+                },
+              },
               'db query',
             );
             return result;

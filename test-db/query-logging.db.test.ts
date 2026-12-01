@@ -58,6 +58,12 @@ describe('Prisma query logging and N+1', () => {
 
     expect(single).toEqual(['Order.findUnique', 'raw.$queryRaw', 'Order.create']);
     expect(five).toEqual(single);
+    // The decrement line reports its result: one updated row per order item.
+    const decrementLine = lines.find((line) => line.db?.operation === '$queryRaw');
+    expect(decrementLine?.db).toMatchObject({ status: 'ok', rows: 5 });
+    expect(lines.find((line) => line.db?.operation === 'findUnique')?.db).toMatchObject({
+      rows: 0,
+    });
   });
 
   it('logs every DB operation of a request with its traceId, duration and status', async () => {

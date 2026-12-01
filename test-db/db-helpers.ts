@@ -16,6 +16,7 @@ export interface LogLine {
     status: string;
     attempt?: number;
     errorCode?: string;
+    rows?: number;
   };
 }
 
