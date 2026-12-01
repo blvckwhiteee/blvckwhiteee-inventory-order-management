@@ -67,7 +67,7 @@ export const createContainer = ({
     store,
   );
 
-  const inventoryService = new InventoryService(inventoryRepository, logger);
+  const inventoryService = new InventoryService(inventoryRepository, transactions, logger);
   const ordersService = new OrdersService(ordersRepository, inventoryService, transactions, logger);
 
   return { logger, inventoryService, ordersService };

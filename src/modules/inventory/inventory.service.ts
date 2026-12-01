@@ -1,3 +1,4 @@
+import type { ITransactionManager } from '../../db/transaction';
 import { AppError } from '../../utils/AppError';
 import type { AppLogger } from '../../utils/logger';
 import type {
@@ -11,6 +12,7 @@ import type {
 export class InventoryService implements IInventoryService {
   constructor(
     private readonly inventoryRepository: IInventoryRepository,
+    private readonly transactions: ITransactionManager,
     private readonly logger: AppLogger,
   ) {}
 
@@ -28,10 +30,14 @@ export class InventoryService implements IInventoryService {
   }
 
   /**
-   * Must run inside the caller's transaction: an AppError thrown here rolls
-   * back every decrement made before it.
+   * Atomic on its own: opens a transaction, or joins the caller's one
+   * (OrdersService.createOrder). An AppError rolls back every decrement.
    */
-  async reserveStock(items: StockReservation[]): Promise<void> {
+  reserveStock(items: StockReservation[]): Promise<void> {
+    return this.transactions.run(() => this.reserveStockInTransaction(items));
+  }
+
+  private async reserveStockInTransaction(items: StockReservation[]): Promise<void> {
     const ids = items.map((item) => item.inventoryId);
     const found = await this.inventoryRepository.findByIds(ids);
     const missing = ids.filter((id) => !found.some((item) => item.id === id));

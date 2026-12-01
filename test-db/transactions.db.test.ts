@@ -1,5 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { App } from '../src/app';
+import { createContainer } from '../src/container';
+import { createLogger } from '../src/utils/logger';
 import { USER_A, createItem, placeOrder } from '../test/helpers';
 import { createDbApp, createUser, prisma, resetDatabase } from './db-helpers';
 
@@ -73,5 +75,24 @@ describe('Order transactions on PostgreSQL', () => {
     expect(await stockOf(first.id)).toBe(5);
     expect(await stockOf(second.id)).toBe(1);
     expect(await prisma.order.count()).toBe(0);
+  });
+
+  it('keeps InventoryService.reserveStock atomic when called directly', async () => {
+    const first = await createItem(app, { sku: 'TX-DIRECT-A', stockQuantity: 5 });
+    const second = await createItem(app, { sku: 'TX-DIRECT-B', stockQuantity: 1 });
+    const { inventoryService } = createContainer({
+      logger: createLogger({ level: 'silent' }),
+      prisma,
+    });
+
+    await expect(
+      inventoryService.reserveStock([
+        { inventoryId: first.id, quantity: 2 },
+        { inventoryId: second.id, quantity: 3 },
+      ]),
+    ).rejects.toMatchObject({ code: 'INSUFFICIENT_STOCK' });
+
+    expect(await stockOf(first.id)).toBe(5);
+    expect(await stockOf(second.id)).toBe(1);
   });
 });
