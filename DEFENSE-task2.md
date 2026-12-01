@@ -2,7 +2,7 @@
 
 ## Намір і критерії
 
-HTTP API (`GET/POST /inventory`, `POST/GET /orders`, `GET /orders/:id`) спершу зроблено на In-Memory репозиторіях (`20f80d4`, перевірено через `app.inject`; запуск без БД `npm run start:memory` додано в `6510d5d`). Потім API переведено на PostgreSQL + Prisma v7 (`beff46d`), маршрути не змінювались. Критерії: [spec.md](./spec.md) §7.
+HTTP API (каталог, замовлення, перегляд) спершу зроблено на In-Memory репозиторіях (`20f80d4`, перевірено через `app.inject`; запуск без БД `npm run start:memory` додано в `6510d5d`). Потім API переведено на PostgreSQL + Prisma v7 (`beff46d`), маршрути не змінювались. Згодом додано сценарії поповнення (лише `STAFF`, `196a546`) і скасування з поверненням товару (`a5960d9`). Критерії: [spec.md](./spec.md) §7.
 
 ## Топ-3, де V1 (`beff46d`) «зрізав кути»
 
@@ -32,15 +32,18 @@ HTTP API (`GET/POST /inventory`, `POST/GET /orders`, `GET /orders/:id`) спер
 ## Ключове рішення
 
 * [adr/02-database-and-orm.md](./adr/02-database-and-orm.md): PostgreSQL + Prisma v7 проти Drizzle / TypeORM / сирого `pg`. Тут же описано компроміс: списання сирим SQL одним запитом.
-* [adr/03-dependency-and-context-management.md](./adr/03-dependency-and-context-management.md): Constructor DI + AsyncLocalStorage (`traceId`, `userId`, tx-клієнт) проти NestJS DI і ручного протягування параметрів.
+* [adr/03-dependency-and-context-management.md](./adr/03-dependency-and-context-management.md): Constructor DI + AsyncLocalStorage (серверний `traceId`, `correlationId`, `userId`, tx-клієнт) проти NestJS DI і ручного протягування параметрів.
 
 ## Перевірка
 
-1. **Чистий клон без `.env` і Docker:** `npm ci && npm run check` → exit `0`, без `warn`, 9 файлів, **78 passed**.
-2. **PostgreSQL:** `docker compose up -d && npm run test:db` → 5 файлів, **19 passed**, робоча база до і після прогону однакова. `npm run db:check-migrations` → `No difference detected`.
+1. **Чистий клон без `.env` і Docker:** `npm ci && npm run check` → exit `0`, без `warn`, 11 файлів, **95 passed**.
+2. **PostgreSQL:** `docker compose up -d && npm run test:db` → 6 файлів, **23 passed**, робоча база до і після прогону однакова. `npm run db:check-migrations` → `No difference detected`.
 3. **Аудит:** `npm run audit:repro` → 3/3 `REPRODUCED` (саме очікувані тести падають «до» і проходять «після»).
 4. **Вручну за README:**
-   * `POST /orders` → `201`, повтор → `200`, нестача → `409`, зламаний JSON → `400 VALIDATION_ERROR`;
-   * `docker compose stop postgres` → `GET /inventory` дає `503`; у лозі `database error` з `traceId` запиту і `db pool error` з `traceId: system`.
+   * поповнення: `STAFF` → `200`, покупець → `403`, без `x-user-id` → `400`;
+   * `POST /orders` → `201`, повтор → `200`, нестача → `409`;
+   * скасування → `200` і залишок повертається, повторне → `409`;
+   * `docker compose stop postgres` → `GET /inventory` дає `503`; у лозі `database error` з `traceId` запиту і `db pool error` з `traceId: system`;
+   * усі рядки запиту мають один `traceId` і `userId` ініціатора, а рядки `db query` — ще й `rows`; два запити з однаковим вхідним `x-trace-id` отримали різні `traceId`.
 
-**Версія, на якій виконано перевірку:** `2637c85`.
+**Версія, на якій виконано перевірку** (`git rev-parse --short HEAD`; повний SHA друкує `make version`): `95477d3`.
