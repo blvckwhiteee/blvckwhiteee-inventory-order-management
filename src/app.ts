@@ -3,11 +3,12 @@ import { randomUUID } from 'node:crypto';
 import type { Container } from './container';
 import { inventoryRoutes } from './modules/inventory/inventory.routes';
 import { ordersRoutes } from './modules/orders/orders.routes';
-import { contextStorage, getTraceId } from './utils/context';
+import { contextStorage, getCorrelationId, getTraceId } from './utils/context';
 import { mapDatabaseError } from './db/db-error-mapper';
 import { AppError } from './utils/AppError';
 
 const TRACE_HEADER = 'x-trace-id';
+const CORRELATION_HEADER = 'x-correlation-id';
 const USER_HEADER = 'x-user-id';
 const SAFE_HEADER_VALUE = /^[A-Za-z0-9._:-]{1,128}$/;
 
@@ -38,17 +39,23 @@ export const buildApp = (container: Container) => {
     loggerInstance: container.logger,
     // Request lifecycle is logged by our hooks inside AsyncLocalStorage context.
     logController: new LogController({ disableRequestLogging: true }),
-    genReqId: (req) => readHeader(req.headers[TRACE_HEADER]) ?? randomUUID(),
+    // The business-process ID is always ours: a client reusing the same x-trace-id
+    // must not merge the logs of different requests. Its value becomes correlationId.
+    genReqId: () => randomUUID(),
     // Reject unknown fields instead of silently stripping them.
     ajv: { customOptions: { removeAdditional: false } },
   });
 
   app.addHook('onRequest', (request, reply, done) => {
     const traceId = request.id;
+    const correlationId = readHeader(request.headers[TRACE_HEADER]);
     const userId = readHeader(request.headers[USER_HEADER]);
     reply.header(TRACE_HEADER, traceId);
+    if (correlationId) {
+      reply.header(CORRELATION_HEADER, correlationId);
+    }
 
-    contextStorage.run({ traceId, userId }, () => {
+    contextStorage.run({ traceId, correlationId, userId }, () => {
       request.log.info({ method: request.method, url: request.url }, 'incoming request');
       done();
     });
@@ -131,6 +138,7 @@ export const buildApp = (container: Container) => {
   app.get('/health', async () => ({
     status: 'ok',
     traceId: getTraceId(),
+    ...(getCorrelationId() && { correlationId: getCorrelationId() }),
   }));
 
   app.register(inventoryRoutes(container.inventoryService));

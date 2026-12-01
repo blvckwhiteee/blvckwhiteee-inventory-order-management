@@ -95,7 +95,7 @@ describe('global error handler with database errors', () => {
     expect(unique.json()).toEqual({
       error: 'SKU_ALREADY_EXISTS',
       message: 'SKU already exists',
-      traceId: 'trace-db-1',
+      traceId: unique.headers['x-trace-id'],
     });
     expect(missing.statusCode).toBe(404);
     expect(missing.json()).toMatchObject({ error: 'RECORD_NOT_FOUND' });

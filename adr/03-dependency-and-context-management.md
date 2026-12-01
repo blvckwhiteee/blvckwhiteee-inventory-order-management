@@ -30,7 +30,7 @@ Accepted
 ## Decision
 Обрано **Constructor DI + Composition Root + AsyncLocalStorage**:
 * `src/container.ts` створює логер, репозиторії (In-Memory або Prisma), менеджер транзакцій і сервіси; `buildApp(container)` реєструє маршрути.
-* `src/utils/context.ts`: хук `onRequest` відкриває ALS-контекст `{ traceId, userId }` з `x-trace-id` / `x-user-id`; сервіси беруть `userId` через `requireUserId()`.
+* `src/utils/context.ts`: хук `onRequest` відкриває ALS-контекст `{ traceId, correlationId, userId }`. `traceId` (business-process ID) завжди генерує сервер, бо клієнт, що повторює той самий `x-trace-id`, злив би логи різних запитів; вхідний `x-trace-id` стає `correlationId` для пошуку через кілька сервісів; `userId` береться з `x-user-id`; сервіси беруть `userId` через `requireUserId()`.
 * `src/utils/logger.ts`: pino `mixin` додає `traceId`/`userId` з ALS у кожен рядок; вбудоване логування запитів Fastify вимкнене, бо воно писало до входу в контекст.
 * `src/db/prisma-unit-of-work.ts`: `$transaction` кладе tx-клієнт в окремий ALS; репозиторії беруть `unitOfWork.client` і автоматично приєднуються до транзакції.
 

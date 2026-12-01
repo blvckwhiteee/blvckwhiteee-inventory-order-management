@@ -10,6 +10,7 @@ interface LogLine {
   msg: string;
   traceId?: string;
   userId?: string;
+  correlationId?: string;
 }
 
 const setup = () => {
@@ -38,7 +39,9 @@ describe('Context-bound logger', () => {
     await app.close();
 
     expect(response.statusCode).toBe(409);
-    expect(response.json()).toMatchObject({ error: 'INSUFFICIENT_STOCK', traceId: 'trace-123' });
+    const traceId = response.headers['x-trace-id'];
+    expect(traceId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(response.json()).toMatchObject({ error: 'INSUFFICIENT_STOCK', traceId });
     expect(lines.map((line) => line.msg)).toEqual([
       'incoming request',
       'orders.findByIdempotencyKey',
@@ -48,11 +51,34 @@ describe('Context-bound logger', () => {
       'request completed',
     ]);
     for (const line of lines) {
-      expect(line).toMatchObject({ traceId: 'trace-123', userId: USER_A });
+      expect(line).toMatchObject({ traceId, correlationId: 'trace-123', userId: USER_A });
     }
   });
 
-  it('generates a traceId when the header is missing or unsafe and returns it to the client', async () => {
+  it('gives two requests with the same incoming x-trace-id different traceIds and one correlationId', async () => {
+    const { app, lines } = setup();
+
+    const first = await app.inject({
+      method: 'GET',
+      url: '/health',
+      headers: { 'x-trace-id': 'shared' },
+    });
+    const second = await app.inject({
+      method: 'GET',
+      url: '/health',
+      headers: { 'x-trace-id': 'shared' },
+    });
+    await app.close();
+
+    const firstTrace = first.headers['x-trace-id'];
+    const secondTrace = second.headers['x-trace-id'];
+    expect(firstTrace).not.toBe(secondTrace);
+    expect(lines.filter((line) => line.traceId === firstTrace)).toHaveLength(2);
+    expect(lines.filter((line) => line.traceId === secondTrace)).toHaveLength(2);
+    expect(lines.every((line) => line.correlationId === 'shared')).toBe(true);
+  });
+
+  it('always generates the traceId and drops an unsafe x-trace-id', async () => {
     const { app, lines } = setup();
     app.get('/fail', async () => {
       throw new AppError(404, 'Not found', 'NOT_FOUND');
@@ -72,6 +98,7 @@ describe('Context-bound logger', () => {
     for (const line of lines) {
       expect(line.traceId).toBe(traceId);
       expect(line.userId).toBeUndefined();
+      expect(line.correlationId).toBeUndefined();
     }
   });
 

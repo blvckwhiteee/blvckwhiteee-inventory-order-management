@@ -111,7 +111,8 @@ describe('Prisma query logging and N+1', () => {
     expect(response.statusCode).toBe(409);
     const rollback = lines.find((line) => line.msg === 'transaction rolled back');
     expect(rollback).toMatchObject({
-      traceId: 'trace-rollback',
+      traceId: response.headers['x-trace-id'],
+      correlationId: 'trace-rollback',
       db: { operation: 'transaction', status: 'rolled_back', errorCode: 'INSUFFICIENT_STOCK' },
     });
     expect(lines.some((line) => line.msg === 'transaction committed')).toBe(false);

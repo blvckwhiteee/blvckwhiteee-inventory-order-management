@@ -25,8 +25,9 @@ describe('Client errors use the codes from spec.md', () => {
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({
       error: 'VALIDATION_ERROR',
-      traceId: 'trace-bad-json',
+      traceId: response.headers['x-trace-id'],
     });
+    expect(response.headers['x-correlation-id']).toBe('trace-bad-json');
   });
 
   it('returns 400 VALIDATION_ERROR for an empty JSON body', async () => {

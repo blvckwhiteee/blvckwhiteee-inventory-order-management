@@ -10,7 +10,7 @@ export interface LoggerOptions {
 
 /**
  * Context-bound logger: every line (including child loggers such as Fastify's
- * request.log) gets traceId and userId from AsyncLocalStorage via pino mixin.
+ * request.log) gets traceId, correlationId and userId from AsyncLocalStorage via pino mixin.
  * Lines written outside a request carry traceId "system".
  */
 export const createLogger = ({
@@ -24,9 +24,11 @@ export const createLogger = ({
       if (!context) {
         return { traceId: SYSTEM_TRACE_ID };
       }
-      return context.userId
-        ? { traceId: context.traceId, userId: context.userId }
-        : { traceId: context.traceId };
+      return {
+        traceId: context.traceId,
+        ...(context.correlationId && { correlationId: context.correlationId }),
+        ...(context.userId && { userId: context.userId }),
+      };
     },
   };
 

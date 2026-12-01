@@ -4,7 +4,7 @@ import { createContainer } from '../src/container';
 import { createLogger } from '../src/utils/logger';
 
 describe('Smoke Test', () => {
-  it('should return status ok and propagate x-trace-id on /health', async () => {
+  it('returns status ok, a server traceId and propagates x-trace-id as correlationId on /health', async () => {
     const app = buildApp(createContainer({ logger: createLogger({ level: 'silent' }) }));
     const response = await app.inject({
       method: 'GET',
@@ -15,10 +15,13 @@ describe('Smoke Test', () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.headers['x-trace-id']).toBe('smoke-test-trace-id');
+    const traceId = response.headers['x-trace-id'];
+    expect(traceId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(response.headers['x-correlation-id']).toBe('smoke-test-trace-id');
     expect(response.json()).toEqual({
       status: 'ok',
-      traceId: 'smoke-test-trace-id',
+      traceId,
+      correlationId: 'smoke-test-trace-id',
     });
     await app.close();
   });

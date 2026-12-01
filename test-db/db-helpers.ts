@@ -9,6 +9,7 @@ const testDatabaseUrl = resolveTestDatabaseUrl();
 export interface LogLine {
   msg: string;
   traceId?: string;
+  correlationId?: string;
   db?: {
     model?: string;
     operation: string;
