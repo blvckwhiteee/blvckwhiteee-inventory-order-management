@@ -38,8 +38,23 @@ const FOREIGN_KEY_ERRORS: Record<string, { code: string; message: string }> = {
   OrderItem_inventoryId_fkey: { code: 'INVENTORY_NOT_FOUND', message: 'Inventory item not found' },
 };
 
+/**
+ * Timeouts raised by the `pg` client itself. The adapter passes them through as
+ * plain Errors without a code, so the exact pg messages are the only signal.
+ */
+const PG_CLIENT_TIMEOUT_MESSAGES = new Set([
+  'Connection terminated due to connection timeout',
+  'timeout exceeded when trying to connect',
+  'Query read timeout',
+]);
+
+/** PostgreSQL 57014: statement cancelled by statement_timeout. */
+const QUERY_CANCELED = '57014';
+
 const unavailable = () =>
   new AppError(503, 'Database is temporarily unavailable', 'DATABASE_UNAVAILABLE');
+
+const timedOut = () => new AppError(503, 'Database query timed out', 'DATABASE_TIMEOUT');
 
 /**
  * Translates Prisma/PostgreSQL failures into HTTP-level AppErrors.
@@ -50,15 +65,20 @@ export const mapDatabaseError = (error: unknown): AppError | null => {
     return unavailable();
   }
   if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {
-    return null;
+    return error instanceof Error && PG_CLIENT_TIMEOUT_MESSAGES.has(error.message)
+      ? unavailable()
+      : null;
   }
 
-  const kind = adapterCause(error.meta)?.kind;
+  const cause = adapterCause(error.meta);
   if (
     CONNECTION_ERROR_CODES.has(error.code) ||
-    (typeof kind === 'string' && CONNECTION_ERROR_KINDS.has(kind))
+    (typeof cause?.kind === 'string' && CONNECTION_ERROR_KINDS.has(cause.kind))
   ) {
     return unavailable();
+  }
+  if (cause?.originalCode === QUERY_CANCELED) {
+    return timedOut();
   }
 
   switch (error.code) {

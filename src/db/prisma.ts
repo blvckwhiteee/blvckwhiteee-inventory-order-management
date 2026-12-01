@@ -3,6 +3,26 @@ import { PrismaClient } from '@prisma/client';
 import { Pool } from 'pg';
 import type { AppLogger } from '../utils/logger';
 
+export interface PoolSettings {
+  /** Maximum number of pooled connections (DB_POOL_MAX). */
+  max: number;
+  /** Time to establish a connection before failing (DB_CONNECT_TIMEOUT_MS). */
+  connectTimeoutMs: number;
+  /** Server-side statement_timeout (DB_STATEMENT_TIMEOUT_MS). */
+  statementTimeoutMs: number;
+}
+
+const readPositiveInt = (name: string, fallback: number): number => {
+  const value = Number(process.env[name]);
+  return Number.isInteger(value) && value > 0 ? value : fallback;
+};
+
+export const poolSettingsFromEnv = (): PoolSettings => ({
+  max: readPositiveInt('DB_POOL_MAX', 10),
+  connectTimeoutMs: readPositiveInt('DB_CONNECT_TIMEOUT_MS', 5_000),
+  statementTimeoutMs: readPositiveInt('DB_STATEMENT_TIMEOUT_MS', 10_000),
+});
+
 const elapsedMs = (startedAt: number): number =>
   Math.round((performance.now() - startedAt) * 100) / 100;
 
@@ -10,9 +30,25 @@ const elapsedMs = (startedAt: number): number =>
  * Prisma client with a query extension that logs every database operation
  * (model calls and raw queries) through the context-bound logger, so each
  * line carries the traceId/userId of the current request.
+ *
+ * Without timeouts pg waits forever for an unresponsive host, so a request
+ * (and the fail-fast check on startup) would hang instead of failing with 503.
  */
-export const createPrismaClient = (connectionString: string | undefined, logger: AppLogger) =>
-  new PrismaClient({ adapter: new PrismaPg(new Pool({ connectionString })) }).$extends({
+export const createPrismaClient = (
+  connectionString: string | undefined,
+  logger: AppLogger,
+  settings: PoolSettings = poolSettingsFromEnv(),
+) => {
+  const pool = new Pool({
+    connectionString,
+    max: settings.max,
+    connectionTimeoutMillis: settings.connectTimeoutMs,
+    statement_timeout: settings.statementTimeoutMs,
+    // Client-side guard for a network that drops packets mid-query.
+    query_timeout: settings.statementTimeoutMs + 1_000,
+  });
+
+  return new PrismaClient({ adapter: new PrismaPg(pool) }).$extends({
     query: {
       $allOperations({ model, operation, args, query }) {
         const startedAt = performance.now();
@@ -35,5 +71,6 @@ export const createPrismaClient = (connectionString: string | undefined, logger:
       },
     },
   });
+};
 
 export type DbClient = ReturnType<typeof createPrismaClient>;

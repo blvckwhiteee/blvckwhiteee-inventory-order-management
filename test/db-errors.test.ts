@@ -1,4 +1,5 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { createServer, type AddressInfo, type Server, type Socket } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Prisma } from '@prisma/client';
 import { buildApp } from '../src/app';
 import { createContainer } from '../src/container';
@@ -43,6 +44,14 @@ describe('mapDatabaseError', () => {
       'DATABASE_UNAVAILABLE',
     ],
     [knownError('P2034'), 503, 'TRANSACTION_CONFLICT'],
+    [
+      knownError('P2010', adapterMeta({ kind: 'postgres', originalCode: '57014' })),
+      503,
+      'DATABASE_TIMEOUT',
+    ],
+    [new Error('Connection terminated due to connection timeout'), 503, 'DATABASE_UNAVAILABLE'],
+    [new Error('timeout exceeded when trying to connect'), 503, 'DATABASE_UNAVAILABLE'],
+    [new Error('Query read timeout'), 503, 'DATABASE_UNAVAILABLE'],
     [
       new Prisma.PrismaClientInitializationError('cannot connect', 'test'),
       503,
@@ -117,6 +126,41 @@ describe('global error handler with database errors', () => {
 
       expect(response.statusCode).toBe(503);
       expect(response.json()).toMatchObject({ error: 'DATABASE_UNAVAILABLE' });
+    });
+  });
+
+  describe('when the database host accepts TCP but never answers', () => {
+    const logger = createLogger({ level: 'silent' });
+    const sockets = new Set<Socket>();
+    const silentServer: Server = createServer((socket) => sockets.add(socket));
+    let prisma: ReturnType<typeof createPrismaClient>;
+    let app: ReturnType<typeof buildApp>;
+
+    beforeAll(async () => {
+      await new Promise<void>((resolve) => silentServer.listen(0, '127.0.0.1', resolve));
+      const { port } = silentServer.address() as AddressInfo;
+      prisma = createPrismaClient(`postgresql://user:pass@127.0.0.1:${port}/silent`, logger, {
+        max: 2,
+        connectTimeoutMs: 300,
+        statementTimeoutMs: 1_000,
+      });
+      app = buildApp(createContainer({ logger, prisma }));
+    });
+
+    afterAll(async () => {
+      await app.close();
+      await prisma.$disconnect();
+      sockets.forEach((socket) => socket.destroy());
+      await new Promise((resolve) => silentServer.close(resolve));
+    });
+
+    it('fails fast with 503 after the connect timeout instead of hanging', async () => {
+      const startedAt = performance.now();
+      const response = await app.inject({ method: 'GET', url: '/inventory' });
+
+      expect(response.statusCode).toBe(503);
+      expect(response.json()).toMatchObject({ error: 'DATABASE_UNAVAILABLE' });
+      expect(performance.now() - startedAt).toBeLessThan(3_000);
     });
   });
 });
