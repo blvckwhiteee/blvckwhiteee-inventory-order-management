@@ -3,8 +3,12 @@ import { Prisma } from '@prisma/client';
 import { isRetryableTransactionError } from '../src/db/prisma-errors';
 import { withRetry } from '../src/db/retry';
 
-const prismaError = (code: string) =>
-  new Prisma.PrismaClientKnownRequestError('test error', { code, clientVersion: 'test' });
+const prismaError = (code: string, meta?: Record<string, unknown>) =>
+  new Prisma.PrismaClientKnownRequestError('test error', { code, clientVersion: 'test', meta });
+
+const adapterMeta = (cause: Record<string, unknown>) => ({
+  driverAdapterError: { name: 'DriverAdapterError', cause },
+});
 
 describe('withRetry', () => {
   it('retries retryable errors and returns the first successful result', async () => {
@@ -55,9 +59,33 @@ describe('withRetry', () => {
     expect(operation).toHaveBeenCalledTimes(1);
   });
 
-  it('classifies serialization/deadlock and unique races as retryable', () => {
+  it('retries serialization failures and deadlocks (model and raw queries)', () => {
     expect(isRetryableTransactionError(prismaError('P2034'))).toBe(true);
-    expect(isRetryableTransactionError(prismaError('P2002'))).toBe(true);
+    expect(
+      isRetryableTransactionError(
+        prismaError('P2010', adapterMeta({ kind: 'TransactionWriteConflict' })),
+      ),
+    ).toBe(true);
+  });
+
+  it('retries P2002 only on the Idempotency-Key index', () => {
+    expect(
+      isRetryableTransactionError(
+        prismaError(
+          'P2002',
+          adapterMeta({ constraint: { index: 'Order_userId_idempotencyKey_key' } }),
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      isRetryableTransactionError(
+        prismaError('P2002', adapterMeta({ constraint: { index: 'Inventory_sku_key' } })),
+      ),
+    ).toBe(false);
+    expect(isRetryableTransactionError(prismaError('P2002'))).toBe(false);
+  });
+
+  it('does not retry other errors', () => {
     expect(isRetryableTransactionError(prismaError('P2003'))).toBe(false);
     expect(isRetryableTransactionError(new Error('boom'))).toBe(false);
   });

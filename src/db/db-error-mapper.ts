@@ -1,22 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { AppError } from '../utils/AppError';
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null;
-
-/** Driver adapter details: `meta.driverAdapterError.cause` (Prisma v7 + @prisma/adapter-pg). */
-const adapterCause = (meta: unknown): Record<string, unknown> | undefined => {
-  const adapterError = isRecord(meta) ? meta.driverAdapterError : undefined;
-  const cause = isRecord(adapterError) ? adapterError.cause : undefined;
-  return isRecord(cause) ? cause : undefined;
-};
-
-const constraintName = (meta: unknown): string | undefined => {
-  const constraint = adapterCause(meta)?.constraint;
-  return isRecord(constraint) && typeof constraint.index === 'string'
-    ? constraint.index
-    : undefined;
-};
+import { IDEMPOTENCY_KEY_INDEX, adapterCause, constraintName } from './prisma-errors';
 
 const CONNECTION_ERROR_CODES = new Set(['P1001', 'P1002', 'P1008', 'P1017', 'P2024', 'P2028']);
 const CONNECTION_ERROR_KINDS = new Set([
@@ -27,7 +11,7 @@ const CONNECTION_ERROR_KINDS = new Set([
 
 const UNIQUE_CONSTRAINT_ERRORS: Record<string, { code: string; message: string }> = {
   Inventory_sku_key: { code: 'SKU_ALREADY_EXISTS', message: 'SKU already exists' },
-  Order_userId_idempotencyKey_key: {
+  [IDEMPOTENCY_KEY_INDEX]: {
     code: 'IDEMPOTENCY_KEY_CONFLICT',
     message: 'A request with this Idempotency-Key is already being processed',
   },

@@ -87,7 +87,7 @@ erDiagram
 
 Внутрішні коди Fastify (`FST_ERR_*`) назовні не віддаються, вони лише в лозі (`fastifyCode`).
 
-Мапінг виконує лише глобальний `setErrorHandler` (`src/db/db-error-mapper.ts`); сервіси не містять `try/catch`. Транзакції повторюються до 3 разів при `P2034` (serialization/deadlock) і `P2002` (гонка однакового `Idempotency-Key`).
+Мапінг виконує лише глобальний `setErrorHandler` (`src/db/db-error-mapper.ts`); сервіси не містять `try/catch`. Транзакції повторюються до 3 разів лише при `P2034` / `TransactionWriteConflict` (serialization `40001`, deadlock `40P01`) і `P2002` саме на індексі `Order_userId_idempotencyKey_key` (гонка однакового ключа). Інші порушення унікальності (наприклад, `sku`) не повторюються.
 
 ## 7. Критерії прийняття
 
