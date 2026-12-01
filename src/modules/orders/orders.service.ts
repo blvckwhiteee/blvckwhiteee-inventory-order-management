@@ -1,9 +1,18 @@
+import { createHash } from 'node:crypto';
 import type { ITransactionManager } from '../../db/transaction';
 import type { IInventoryService, StockReservation } from '../inventory/inventory.types';
 import { AppError } from '../../utils/AppError';
 import { requireUserId } from '../../utils/context';
 import type { AppLogger } from '../../utils/logger';
 import type { CreateOrderResult, IOrdersRepository, Order } from './orders.types';
+
+/** Order-independent fingerprint of the request body used for idempotent replays. */
+export const requestFingerprint = (items: StockReservation[]): string => {
+  const normalized = [...items]
+    .sort((a, b) => a.inventoryId.localeCompare(b.inventoryId))
+    .map((item) => [item.inventoryId, item.quantity]);
+  return createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
+};
 
 export class OrdersService {
   constructor(
@@ -19,18 +28,31 @@ export class OrdersService {
     if (new Set(ids).size !== ids.length) {
       throw new AppError(400, 'Each inventoryId may appear only once', 'VALIDATION_ERROR');
     }
+    const requestHash = requestFingerprint(items);
 
     // Idempotency check, stock decrement and order insert commit or roll back together.
     const result = await this.transactions.run(async (): Promise<CreateOrderResult> => {
       // Keys are scoped per user: another user's key never matches or leaks.
       const existing = await this.ordersRepository.findByIdempotencyKey(userId, idempotencyKey);
       if (existing) {
+        if (existing.requestHash !== requestHash) {
+          throw new AppError(
+            422,
+            'Idempotency-Key was already used with a different request body',
+            'IDEMPOTENCY_KEY_REUSED',
+          );
+        }
         this.logger.info({ orderId: existing.id }, 'idempotent replay of existing order');
         return { order: existing, replayed: true };
       }
 
       await this.inventoryService.reserveStock(items);
-      const order = await this.ordersRepository.create({ userId, idempotencyKey, items });
+      const order = await this.ordersRepository.create({
+        userId,
+        idempotencyKey,
+        requestHash,
+        items,
+      });
       return { order, replayed: false };
     });
 

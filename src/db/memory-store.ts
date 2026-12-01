@@ -6,6 +6,8 @@ export interface OrderRecord {
   id: string;
   userId: string;
   idempotencyKey: string;
+  /** sha256 of the normalized request items (see requestFingerprint). */
+  requestHash: string;
   status: OrderStatus;
   createdAt: Date;
   items: { id: string; inventoryId: string; quantity: number }[];

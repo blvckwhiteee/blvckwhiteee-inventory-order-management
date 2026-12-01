@@ -92,6 +92,27 @@ describe('Orders API on PostgreSQL', () => {
     expect(await prisma.order.count()).toBe(2);
   });
 
+  it('stores the request fingerprint and rejects a replay with a different body (422)', async () => {
+    const item = await createItem(app, { sku: 'DB-6', stockQuantity: 5 });
+    await placeOrder(app, {
+      idempotencyKey: 'db-body-key',
+      items: [{ inventoryId: item.id, quantity: 1 }],
+    });
+
+    const response = await placeOrder(app, {
+      idempotencyKey: 'db-body-key',
+      items: [{ inventoryId: item.id, quantity: 4 }],
+    });
+
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toMatchObject({ error: 'IDEMPOTENCY_KEY_REUSED' });
+    const stored = await prisma.order.findFirstOrThrow();
+    expect(stored.requestHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(
+      (await prisma.inventory.findUniqueOrThrow({ where: { id: item.id } })).stockQuantity,
+    ).toBe(4);
+  });
+
   it('returns 409 when stock is insufficient', async () => {
     const item = await createItem(app, { sku: 'DB-4', stockQuantity: 1 });
 

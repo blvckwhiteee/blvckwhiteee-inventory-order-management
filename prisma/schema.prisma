@@ -28,6 +28,8 @@ model Order {
   id             String      @id @default(uuid())
   userId         String
   idempotencyKey String
+  /// sha256 of the normalized items; a replay with a different body is rejected
+  requestHash    String
   status         OrderStatus @default(CREATED)
   createdAt      DateTime    @default(now())
   user           User        @relation(fields: [userId], references: [id])

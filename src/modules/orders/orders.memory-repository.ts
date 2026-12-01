@@ -37,6 +37,7 @@ export class InMemoryOrdersRepository implements IOrdersRepository {
       id: randomUUID(),
       userId: input.userId,
       idempotencyKey: input.idempotencyKey,
+      requestHash: input.requestHash,
       status: 'CREATED',
       createdAt: new Date(),
       items: input.items.map((item) => ({ id: randomUUID(), ...item })),

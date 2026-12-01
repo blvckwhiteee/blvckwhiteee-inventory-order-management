@@ -26,7 +26,7 @@ HTTP API складу й замовлень: облік залишків і оф
 | --- | --- | --- | --- |
 | `GET /inventory` | — | `200` `[{ id, sku, name, stockQuantity }]`, сортування за `sku` | `503` |
 | `POST /inventory` | body `{ sku: string(1..64), name: string(1..200), stockQuantity: int ≥ 0 }` | `201` створений товар | `400` валідація, `409 SKU_ALREADY_EXISTS`, `503` |
-| `POST /orders` | заголовки `x-user-id` (uuid), `Idempotency-Key` (8..128 символів); body `{ items: [{ inventoryId: uuid, quantity: int ≥ 1 }] }` (1..50 позицій, без дублікатів `inventoryId`) | `201` `{ id, userId, status, createdAt, items[] }`; повтор того самого користувача з тим самим ключем — `200` і те саме замовлення без повторного списання. Ключ унікальний у межах користувача: такий самий ключ іншого користувача створює окреме замовлення | `400`, `404 USER_NOT_FOUND`/`INVENTORY_NOT_FOUND`, `409 INSUFFICIENT_STOCK`, `503` |
+| `POST /orders` | заголовки `x-user-id` (uuid), `Idempotency-Key` (8..128 символів); body `{ items: [{ inventoryId: uuid, quantity: int ≥ 1 }] }` (1..50 позицій, без дублікатів `inventoryId`) | `201` `{ id, userId, status, createdAt, items[] }`; повтор того самого користувача з тим самим ключем — `200` і те саме замовлення без повторного списання. Ключ унікальний у межах користувача: такий самий ключ іншого користувача створює окреме замовлення. Повтор із тим самим ключем, але іншими `items` — `422` | `400`, `404 USER_NOT_FOUND`/`INVENTORY_NOT_FOUND`, `409 INSUFFICIENT_STOCK`, `422 IDEMPOTENCY_KEY_REUSED`, `503` |
 | `GET /orders` | заголовок `x-user-id` | `200` замовлення користувача з позиціями, від нових до старих | `400`, `503` |
 | `GET /orders/:id` | заголовок `x-user-id`, `id` (uuid) | `200` замовлення з позиціями | `400`, `404 ORDER_NOT_FOUND` (зокрема чуже замовлення), `503` |
 
@@ -51,6 +51,7 @@ erDiagram
         uuid id PK
         uuid userId FK
         string idempotencyKey "UK (userId, idempotencyKey)"
+        string requestHash "sha256 of sorted items"
         string status
         datetime createdAt
     }
@@ -66,7 +67,7 @@ erDiagram
 
 1. **Каталог:** `inventory.findMany({ orderBy: { sku: 'asc' } })`.
 2. **Оформлення замовлення** — одна `prisma.$transaction`:
-   1. `order.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } } })`: якщо знайдено, повернути наявне замовлення (`200`).
+   1. `order.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } } })`: якщо знайдено і `requestHash` (sha256 від `items`, відсортованих за `inventoryId`) збігається, повернути наявне замовлення (`200`); якщо відрізняється — `422 IDEMPOTENCY_KEY_REUSED`.
    2. Для кожної позиції: `inventory.updateMany({ where: { id, stockQuantity: { gte: qty } }, data: { stockQuantity: { decrement: qty } } })`; `count = 0` → `404`/`409`, транзакція відкочується.
    3. `order.create({ data: { userId, idempotencyKey, items: { create: [...] } }, include: { items: true } })`.
    4. Гонка двох однакових ключів одного користувача: `P2002` на `Order_userId_idempotencyKey_key` → повтор транзакції, який читає й повертає наявне замовлення.
@@ -77,6 +78,7 @@ erDiagram
 | HTTP | Код | Причина |
 | --- | --- | --- |
 | `400` | `VALIDATION_ERROR` | Невалідне тіло, параметри або заголовки (`x-user-id`, `Idempotency-Key`), зламаний або порожній JSON |
+| `422` | `IDEMPOTENCY_KEY_REUSED` | Той самий `Idempotency-Key` повторно використано з іншим тілом запиту |
 | `413`, `415` | `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE` | Тіло більше за ліміт Fastify; `content-type` не `application/json` |
 | `404` | `ORDER_NOT_FOUND`, `INVENTORY_NOT_FOUND`, `USER_NOT_FOUND`, `RECORD_NOT_FOUND` | Сутності немає або вона чужа; Prisma `P2025`, FK-порушення `P2003` (код за назвою обмеження) |
 | `409` | `INSUFFICIENT_STOCK`, `SKU_ALREADY_EXISTS`, `IDEMPOTENCY_KEY_CONFLICT` | Бракує залишку; Prisma `P2002` (код за назвою унікального індексу); `IDEMPOTENCY_KEY_CONFLICT` лише якщо гонка однакового ключа не розв'язалася за 3 повтори |

@@ -52,6 +52,41 @@ describe('Orders API (in-memory)', () => {
       expect(await stockOf(app, 'IDEM')).toBe(3);
     });
 
+    it('rejects a replayed Idempotency-Key with a different body with 422 and keeps stock', async () => {
+      const item = await createItem(app, { sku: 'IDEM-BODY', stockQuantity: 5 });
+      await placeOrder(app, {
+        idempotencyKey: 'body-key-01',
+        items: [{ inventoryId: item.id, quantity: 1 }],
+      });
+
+      const response = await placeOrder(app, {
+        idempotencyKey: 'body-key-01',
+        items: [{ inventoryId: item.id, quantity: 3 }],
+      });
+
+      expect(response.statusCode).toBe(422);
+      expect(response.json()).toMatchObject({ error: 'IDEMPOTENCY_KEY_REUSED' });
+      expect(await stockOf(app, 'IDEM-BODY')).toBe(4);
+    });
+
+    it('treats the same items in a different order as the same request', async () => {
+      const first = await createItem(app, { sku: 'IDEM-ORD-A', stockQuantity: 5 });
+      const second = await createItem(app, { sku: 'IDEM-ORD-B', stockQuantity: 5 });
+      const items = [
+        { inventoryId: first.id, quantity: 1 },
+        { inventoryId: second.id, quantity: 2 },
+      ];
+
+      const created = await placeOrder(app, { idempotencyKey: 'order-key-01', items });
+      const replay = await placeOrder(app, {
+        idempotencyKey: 'order-key-01',
+        items: [...items].reverse(),
+      });
+
+      expect(replay.statusCode).toBe(200);
+      expect(replay.json().id).toBe(created.json().id);
+    });
+
     it('scopes Idempotency-Key per user: the same key from another user creates its own order', async () => {
       const item = await createItem(app, { sku: 'IDEM-2', stockQuantity: 5 });
       const first = await placeOrder(app, {

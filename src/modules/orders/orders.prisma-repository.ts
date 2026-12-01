@@ -13,6 +13,7 @@ const toOrder = (row: OrderRow): Order => ({
   id: row.id,
   userId: row.userId,
   idempotencyKey: row.idempotencyKey,
+  requestHash: row.requestHash,
   status: row.status,
   createdAt: row.createdAt,
   items: row.items.map((item) => ({
@@ -64,6 +65,7 @@ export class PrismaOrdersRepository implements IOrdersRepository {
       data: {
         userId: input.userId,
         idempotencyKey: input.idempotencyKey,
+        requestHash: input.requestHash,
         items: { create: input.items },
       },
       include: orderInclude,
