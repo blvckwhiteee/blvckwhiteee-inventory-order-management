@@ -17,6 +17,12 @@ const readHeader = (value: string | string[] | undefined): string | undefined =>
   return trimmed && SAFE_HEADER_VALUE.test(trimmed) ? trimmed : undefined;
 };
 
+const CLIENT_ERROR_CODES: Record<number, string> = {
+  400: 'VALIDATION_ERROR',
+  413: 'PAYLOAD_TOO_LARGE',
+  415: 'UNSUPPORTED_MEDIA_TYPE',
+};
+
 const isValidationError = (error: unknown): error is FastifyError =>
   error instanceof Error && 'validation' in error && Array.isArray(error.validation);
 
@@ -94,10 +100,12 @@ export const buildApp = (container: Container) => {
       });
     }
 
+    // Fastify's own 4xx errors (malformed JSON, wrong content-type, ...) use the
+    // public error codes from spec.md instead of internal FST_ERR_* codes.
     if (isClientError(error)) {
-      request.log.warn({ err: error }, 'client error');
+      request.log.warn({ err: error, fastifyCode: error.code }, 'client error');
       return reply.status(error.statusCode).send({
-        error: error.code,
+        error: CLIENT_ERROR_CODES[error.statusCode] ?? 'BAD_REQUEST',
         message: error.message,
         traceId,
       });

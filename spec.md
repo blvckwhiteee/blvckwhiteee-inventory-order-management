@@ -76,11 +76,14 @@ erDiagram
 
 | HTTP | Код | Причина |
 | --- | --- | --- |
-| `400` | `VALIDATION_ERROR` | Невалідне тіло, параметри або заголовки (`x-user-id`, `Idempotency-Key`) |
+| `400` | `VALIDATION_ERROR` | Невалідне тіло, параметри або заголовки (`x-user-id`, `Idempotency-Key`), зламаний або порожній JSON |
+| `413`, `415` | `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE` | Тіло більше за ліміт Fastify; `content-type` не `application/json` |
 | `404` | `ORDER_NOT_FOUND`, `INVENTORY_NOT_FOUND`, `USER_NOT_FOUND`, `RECORD_NOT_FOUND` | Сутності немає або вона чужа; Prisma `P2025`, FK-порушення `P2003` (код за назвою обмеження) |
 | `409` | `INSUFFICIENT_STOCK`, `SKU_ALREADY_EXISTS`, `IDEMPOTENCY_KEY_CONFLICT` | Бракує залишку; Prisma `P2002` (код за назвою унікального індексу) |
 | `503` | `DATABASE_UNAVAILABLE`, `TRANSACTION_CONFLICT` | Немає з'єднання або таймаут (`P1001`, `P1008`, `P1017`, `P2024`, помилка ініціалізації); `P2034` після вичерпаних ретраїв. Заголовок `Retry-After: 1` |
-| `500` | `INTERNAL_SERVER_ERROR` | Будь-яка інша необроблена помилка |
+| `500` | `INTERNAL_SERVER_ERROR` | Будь-яка інша необроблена помилка (також код `AppError` за замовчуванням) |
+
+Внутрішні коди Fastify (`FST_ERR_*`) назовні не віддаються, вони лише в лозі (`fastifyCode`).
 
 Мапінг виконує лише глобальний `setErrorHandler` (`src/db/db-error-mapper.ts`); сервіси не містять `try/catch`. Транзакції повторюються до 3 разів при `P2034` (serialization/deadlock) і `P2002` (гонка однакового `Idempotency-Key`).
 
