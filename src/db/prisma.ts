@@ -23,7 +23,7 @@ export const poolSettingsFromEnv = (): PoolSettings => ({
   statementTimeoutMs: readPositiveInt('DB_STATEMENT_TIMEOUT_MS', 10_000),
 });
 
-const elapsedMs = (startedAt: number): number =>
+export const elapsedMs = (startedAt: number): number =>
   Math.round((performance.now() - startedAt) * 100) / 100;
 
 /**

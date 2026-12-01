@@ -49,8 +49,39 @@ describe('Prisma query logging and N+1', () => {
     for (const line of lines) {
       expect(line.traceId).toBe(traceId);
     }
-    for (const line of dbLines) {
+    for (const line of dbLines.filter((dbLine) => dbLine.msg === 'db query')) {
       expect(line.db).toMatchObject({ status: 'ok', durationMs: expect.any(Number) });
     }
+    expect(lines.find((line) => line.msg === 'transaction committed')?.db).toMatchObject({
+      operation: 'transaction',
+      status: 'committed',
+      attempt: 1,
+    });
+  });
+
+  it('logs the rollback of a failed order with the same traceId and the error code', async () => {
+    const { app, lines, close } = createTracedDbApp();
+    const item = await createItem(app, { sku: 'LOG-RB', stockQuantity: 1 });
+    lines.length = 0;
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/orders',
+      headers: {
+        'x-trace-id': 'trace-rollback',
+        'x-user-id': USER_A,
+        'idempotency-key': 'rb-key-01',
+      },
+      payload: { items: [{ inventoryId: item.id, quantity: 5 }] },
+    });
+    await close();
+
+    expect(response.statusCode).toBe(409);
+    const rollback = lines.find((line) => line.msg === 'transaction rolled back');
+    expect(rollback).toMatchObject({
+      traceId: 'trace-rollback',
+      db: { operation: 'transaction', status: 'rolled_back', errorCode: 'INSUFFICIENT_STOCK' },
+    });
+    expect(lines.some((line) => line.msg === 'transaction committed')).toBe(false);
   });
 });

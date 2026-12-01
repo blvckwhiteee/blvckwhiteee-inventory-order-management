@@ -9,7 +9,14 @@ const testDatabaseUrl = resolveTestDatabaseUrl();
 export interface LogLine {
   msg: string;
   traceId?: string;
-  db?: { model?: string; operation: string; durationMs: number; status: string };
+  db?: {
+    model?: string;
+    operation: string;
+    durationMs: number;
+    status: string;
+    attempt?: number;
+    errorCode?: string;
+  };
 }
 
 const silentLogger: AppLogger = createLogger({ level: 'silent' });
