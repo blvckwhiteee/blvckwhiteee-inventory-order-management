@@ -16,6 +16,13 @@ export const getTraceId = (): string => contextStorage.getStore()?.traceId ?? SY
 
 export const getUserId = (): string | undefined => contextStorage.getStore()?.userId;
 
+/**
+ * Runs `fn` without any request context. Socket/pool callbacks keep the context
+ * of the request that created the socket forever, so events that do not belong
+ * to a request (idle pool errors) must be logged through this helper.
+ */
+export const runOutsideRequest = <T>(fn: () => T): T => contextStorage.exit(fn);
+
 export const requireUserId = (): string => {
   const userId = getUserId();
   if (!userId) {

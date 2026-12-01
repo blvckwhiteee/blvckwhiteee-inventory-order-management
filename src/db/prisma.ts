@@ -1,6 +1,7 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import { Pool } from 'pg';
+import { runOutsideRequest } from '../utils/context';
 import type { AppLogger } from '../utils/logger';
 
 export interface PoolSettings {
@@ -21,6 +22,20 @@ export const poolSettingsFromEnv = (): PoolSettings => ({
   max: readPositiveInt('DB_POOL_MAX', 10),
   connectTimeoutMs: readPositiveInt('DB_CONNECT_TIMEOUT_MS', 5_000),
   statementTimeoutMs: readPositiveInt('DB_STATEMENT_TIMEOUT_MS', 10_000),
+});
+
+/**
+ * Dropped idle connections and broken sockets are otherwise invisible in app logs.
+ *
+ * pg socket callbacks keep the AsyncLocalStorage context of whichever request
+ * opened the socket, long after that request finished. An idle pool error
+ * belongs to no request, so it is logged outside any context (traceId
+ * "system"). onConnectionError fires for a connection checked out by an active
+ * transaction, so it keeps the context of the request holding that transaction.
+ */
+export const createPoolErrorHandlers = (logger: AppLogger) => ({
+  onPoolError: (err: Error) => runOutsideRequest(() => logger.error({ err }, 'db pool error')),
+  onConnectionError: (err: Error) => logger.error({ err }, 'db connection error'),
 });
 
 export const elapsedMs = (startedAt: number): number =>
@@ -48,11 +63,7 @@ export const createPrismaClient = (
     query_timeout: settings.statementTimeoutMs + 1_000,
   });
 
-  // Dropped idle connections and broken sockets are otherwise invisible in app logs.
-  const adapter = new PrismaPg(pool, {
-    onPoolError: (err) => logger.error({ err }, 'db pool error'),
-    onConnectionError: (err) => logger.error({ err }, 'db connection error'),
-  });
+  const adapter = new PrismaPg(pool, createPoolErrorHandlers(logger));
 
   return new PrismaClient({ adapter }).$extends({
     query: {
