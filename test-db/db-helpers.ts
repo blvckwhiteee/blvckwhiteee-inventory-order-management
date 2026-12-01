@@ -1,12 +1,10 @@
-import { existsSync } from 'node:fs';
 import { buildApp, type App } from '../src/app';
 import { createContainer } from '../src/container';
 import { createPrismaClient } from '../src/db/prisma';
 import { createLogger, type AppLogger } from '../src/utils/logger';
+import { resolveTestDatabaseUrl } from './test-database';
 
-if (existsSync('.env')) {
-  process.loadEnvFile('.env');
-}
+const testDatabaseUrl = resolveTestDatabaseUrl();
 
 export interface LogLine {
   msg: string;
@@ -16,7 +14,7 @@ export interface LogLine {
 
 const silentLogger: AppLogger = createLogger({ level: 'silent' });
 
-export const prisma = createPrismaClient(process.env.DATABASE_URL, silentLogger);
+export const prisma = createPrismaClient(testDatabaseUrl, silentLogger);
 
 export const resetDatabase = async (): Promise<void> => {
   await prisma.$executeRaw`TRUNCATE "OrderItem", "Order", "Inventory", "User" CASCADE`;
@@ -34,7 +32,7 @@ export const createTracedDbApp = () => {
     level: 'debug',
     destination: { write: (chunk: string) => lines.push(JSON.parse(chunk) as LogLine) },
   });
-  const client = createPrismaClient(process.env.DATABASE_URL, logger);
+  const client = createPrismaClient(testDatabaseUrl, logger);
   const app = buildApp(createContainer({ logger, prisma: client }));
   const close = async (): Promise<void> => {
     await app.close();

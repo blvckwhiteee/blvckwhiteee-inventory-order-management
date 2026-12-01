@@ -25,7 +25,10 @@ docker compose up -d             # PostgreSQL на порту ${POSTGRES_PORT:-5
 npm run db:migrate               # prisma migrate deploy
 npm run db:seed                  # демо-користувач і 3 товари (ідемпотентно)
 npm run build && npm start       # API на порту ${PORT:-3000}
+npm run test:db                  # інтеграційні тести на окремій базі TEST_DATABASE_URL
 ```
+
+`npm run test:db` сам створює базу з `TEST_DATABASE_URL` (за замовчуванням `inventory_test`), накатує міграції й очищує тільки її. Робоча база `DATABASE_URL` не змінюється. Без `TEST_DATABASE_URL` тести зупиняються з помилкою.
 
 ## Приклади запитів
 
