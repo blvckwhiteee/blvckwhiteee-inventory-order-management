@@ -8,6 +8,7 @@ if (existsSync('.env')) {
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',
-  migrations: { path: 'prisma/migrations' },
+  // Seed runs the compiled script; `npm run db:seed` builds it first.
+  migrations: { path: 'prisma/migrations', seed: 'node dist/src/db/seed.js' },
   datasource: { url: process.env.DATABASE_URL },
 });

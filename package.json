@@ -15,7 +15,8 @@
     "test:db": "prisma migrate deploy && vitest run --dir test-db --no-file-parallelism",
     "check": "npm run lint && npm run build && npm run test",
     "prepare": "husky",
-    "db:migrate": "prisma migrate deploy"
+    "db:migrate": "prisma migrate deploy",
+    "db:seed": "npm run build && prisma db seed"
   },
   "lint-staged": {
     "*.ts": [

@@ -10,13 +10,49 @@
   - [03: Constructor DI + AsyncLocalStorage](./adr/03-dependency-and-context-management.md)
 - [Власний DoD та стандарти](./standards/)
 
-## Запуск
+## Перевірка без БД
 
 ```bash
-npm ci && npm run check          # lint, build, unit/API тести (без БД)
+npm ci && npm run check          # lint, build, unit/API тести (In-Memory)
 npm run start:memory             # API на статичних демо-даних, без PostgreSQL
+```
+
+## Запуск на PostgreSQL
+
+```bash
 cp .env.example .env             # DATABASE_URL для локального PostgreSQL
 docker compose up -d             # PostgreSQL на порту ${POSTGRES_PORT:-5455}
-npm run test:db                  # міграції + інтеграційні тести на PostgreSQL
+npm run db:migrate               # prisma migrate deploy
+npm run db:seed                  # демо-користувач і 3 товари (ідемпотентно)
 npm run build && npm start       # API на порту ${PORT:-3000}
+```
+
+## Приклади запитів
+
+Демо-користувач `00000000-0000-4000-8000-000000000001` і товари з фіксованими id однакові в обох режимах.
+
+```bash
+USER=00000000-0000-4000-8000-000000000001
+BOLT=10000000-0000-4000-8000-000000000001
+WASHER=10000000-0000-4000-8000-000000000003
+
+# Каталог
+curl -s localhost:3000/inventory
+
+# Новий товар -> 201
+curl -s -X POST localhost:3000/inventory -H 'content-type: application/json' \
+  -d '{"sku":"SCREW-4","name":"Screw 4 mm","stockQuantity":10}'
+
+# Замовлення -> 201; повтор з тим самим Idempotency-Key -> 200 і те саме замовлення
+curl -s -i -X POST localhost:3000/orders -H 'content-type: application/json' \
+  -H "x-user-id: $USER" -H 'idempotency-key: demo-order-0001' \
+  -d "{\"items\":[{\"inventoryId\":\"$BOLT\",\"quantity\":2}]}"
+
+# Нестача товару -> 409 INSUFFICIENT_STOCK
+curl -s -X POST localhost:3000/orders -H 'content-type: application/json' \
+  -H "x-user-id: $USER" -H 'idempotency-key: demo-order-0002' \
+  -d "{\"items\":[{\"inventoryId\":\"$WASHER\",\"quantity\":5}]}"
+
+# Замовлення користувача
+curl -s localhost:3000/orders -H "x-user-id: $USER"
 ```
