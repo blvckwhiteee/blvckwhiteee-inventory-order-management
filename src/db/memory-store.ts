@@ -1,5 +1,6 @@
 import type { InventoryItem } from '../modules/inventory/inventory.types';
 import type { OrderStatus } from '../modules/orders/orders.types';
+import { DEMO_INVENTORY } from './demo-data';
 
 export interface OrderRecord {
   id: string;
@@ -14,6 +15,13 @@ export interface OrderRecord {
 export class InMemoryStore {
   readonly inventory = new Map<string, InventoryItem>();
   readonly orders = new Map<string, OrderRecord>();
+
+  /** Store pre-filled with the static demo inventory (no database needed). */
+  static withDemoData(): InMemoryStore {
+    const store = new InMemoryStore();
+    DEMO_INVENTORY.forEach((item) => store.inventory.set(item.id, { ...item }));
+    return store;
+  }
 
   /** Captures the current state and returns a function that restores it. */
   snapshot(): () => void {

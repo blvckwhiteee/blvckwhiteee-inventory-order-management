@@ -14,6 +14,7 @@
 
 ```bash
 npm ci && npm run check          # lint, build, unit/API тести (без БД)
+npm run start:memory             # API на статичних демо-даних, без PostgreSQL
 cp .env.example .env             # DATABASE_URL для локального PostgreSQL
 docker compose up -d             # PostgreSQL на порту ${POSTGRES_PORT:-5455}
 npm run test:db                  # міграції + інтеграційні тести на PostgreSQL

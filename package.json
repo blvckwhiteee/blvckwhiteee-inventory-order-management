@@ -7,6 +7,7 @@
     "postinstall": "prisma generate",
     "build": "prisma generate && tsc -p tsconfig.json",
     "start": "node --env-file=.env dist/src/index.js",
+    "start:memory": "node dist/src/index.js --storage=memory",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
