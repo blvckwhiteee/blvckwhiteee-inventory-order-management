@@ -5,7 +5,7 @@
 
 - [Захист роботи - Завдання 1 (DEFENSE)](./DEFENSE.md)
 - [Захист роботи - Завдання 2 (DEFENSE-task2)](./DEFENSE-task2.md)
-- [Специфікація: HTTP-контракти, схема БД, матриця помилок (spec.md)](./spec.md)
+- [Специфікація (spec.md)](./spec.md) і [повні HTTP-контракти та матриця помилок (docs/api.md)](./docs/api.md)
 - Архітектурні рішення (ADR):
   - [01: Fastify та шари застосунку](./adr/01-architecture-layers.md)
   - [02: PostgreSQL + Prisma v7](./adr/02-database-and-orm.md)

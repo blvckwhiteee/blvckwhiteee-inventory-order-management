@@ -28,7 +28,7 @@ export class OrdersService {
 
   async createOrder(idempotencyKey: string, items: StockReservation[]): Promise<CreateOrderResult> {
     const userId = requireUserId();
-    // Also checked here, before the Idempotency-Key lookup (spec 5.2 order):
+    // Also checked here, before the Idempotency-Key lookup (check order in docs/api.md):
     // an invalid body must get 400, never a 200/422 replay for its key.
     assertUniqueInventoryIds(items);
     const requestHash = requestFingerprint(items);
