@@ -48,7 +48,13 @@ export const createPrismaClient = (
     query_timeout: settings.statementTimeoutMs + 1_000,
   });
 
-  return new PrismaClient({ adapter: new PrismaPg(pool) }).$extends({
+  // Dropped idle connections and broken sockets are otherwise invisible in app logs.
+  const adapter = new PrismaPg(pool, {
+    onPoolError: (err) => logger.error({ err }, 'db pool error'),
+    onConnectionError: (err) => logger.error({ err }, 'db connection error'),
+  });
+
+  return new PrismaClient({ adapter }).$extends({
     query: {
       $allOperations({ model, operation, args, query }) {
         const startedAt = performance.now();
