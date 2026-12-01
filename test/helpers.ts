@@ -1,12 +1,27 @@
 import { buildApp, type App } from '../src/app';
 import { createContainer, type ContainerOptions } from '../src/container';
+import { InMemoryStore } from '../src/db/memory-store';
 import { createLogger } from '../src/utils/logger';
 
 export const USER_A = '11111111-1111-4111-8111-111111111111';
 export const USER_B = '22222222-2222-4222-8222-222222222222';
 
+/** Empty store that knows USER_A and USER_B (like rows in the User table). */
+export const createTestStore = (): InMemoryStore => {
+  const store = new InMemoryStore();
+  store.users.add(USER_A);
+  store.users.add(USER_B);
+  return store;
+};
+
 export const createTestApp = (options: ContainerOptions = {}): App =>
-  buildApp(createContainer({ logger: createLogger({ level: 'silent' }), ...options }));
+  buildApp(
+    createContainer({
+      logger: createLogger({ level: 'silent' }),
+      store: createTestStore(),
+      ...options,
+    }),
+  );
 
 export const createItem = async (
   app: App,

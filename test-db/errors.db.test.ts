@@ -34,6 +34,18 @@ describe('Database failures on PostgreSQL', () => {
     expect(stored.stockQuantity).toBe(5);
   });
 
+  it('checks stock before the user FK: unknown user + short stock gives 409, as in memory mode', async () => {
+    const item = await createItem(app, { sku: 'ERR-FK-LOW', stockQuantity: 1 });
+
+    const response = await placeOrder(app, {
+      userId: USER_B,
+      items: [{ inventoryId: item.id, quantity: 2 }],
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: 'INSUFFICIENT_STOCK' });
+  });
+
   it('concurrent creates of one sku yield a single 201 and 409 SKU_ALREADY_EXISTS for the rest', async () => {
     const responses = await Promise.all(
       Array.from({ length: 5 }, () =>

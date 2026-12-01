@@ -152,6 +152,31 @@ describe('Orders API (in-memory)', () => {
       expect(await stockOf(app, 'RACE')).toBe(0);
     });
 
+    it('returns 404 USER_NOT_FOUND for an unknown user and rolls the stock back', async () => {
+      const item = await createItem(app, { sku: 'NO-USER', stockQuantity: 5 });
+
+      const response = await placeOrder(app, {
+        userId: '99999999-9999-4999-8999-999999999999',
+        items: [{ inventoryId: item.id, quantity: 1 }],
+      });
+
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toMatchObject({ error: 'USER_NOT_FOUND' });
+      expect(await stockOf(app, 'NO-USER')).toBe(5);
+    });
+
+    it('checks stock before the user (FK on insert): unknown user + short stock gives 409', async () => {
+      const item = await createItem(app, { sku: 'NO-USER-LOW', stockQuantity: 1 });
+
+      const response = await placeOrder(app, {
+        userId: '99999999-9999-4999-8999-999999999999',
+        items: [{ inventoryId: item.id, quantity: 2 }],
+      });
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({ error: 'INSUFFICIENT_STOCK' });
+    });
+
     it('returns 404 for an unknown inventory item', async () => {
       const response = await placeOrder(app, {
         items: [{ inventoryId: '33333333-3333-4333-8333-333333333333', quantity: 1 }],

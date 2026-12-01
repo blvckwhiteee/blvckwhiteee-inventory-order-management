@@ -3,7 +3,7 @@ import { buildApp } from '../src/app';
 import { createContainer } from '../src/container';
 import { createLogger } from '../src/utils/logger';
 import { AppError } from '../src/utils/AppError';
-import { USER_A, createItem, placeOrder } from './helpers';
+import { USER_A, createItem, createTestStore, placeOrder } from './helpers';
 
 interface LogLine {
   level: number;
@@ -18,7 +18,7 @@ const setup = () => {
     level: 'debug',
     destination: { write: (chunk: string) => lines.push(JSON.parse(chunk) as LogLine) },
   });
-  const container = createContainer({ logger });
+  const container = createContainer({ logger, store: createTestStore() });
   const app = buildApp(container);
   return { app, container, lines };
 };

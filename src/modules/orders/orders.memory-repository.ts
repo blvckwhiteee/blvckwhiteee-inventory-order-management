@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { InMemoryStore, OrderRecord } from '../../db/memory-store';
+import { AppError } from '../../utils/AppError';
 import type { AppLogger } from '../../utils/logger';
 import type { CreateOrderInput, IOrdersRepository, Order } from './orders.types';
 
@@ -33,6 +34,10 @@ export class InMemoryOrdersRepository implements IOrdersRepository {
   }
 
   async create(input: CreateOrderInput): Promise<Order> {
+    // Same contract as the Order_userId_fkey violation in PostgreSQL.
+    if (!this.store.users.has(input.userId)) {
+      throw new AppError(404, 'User not found', 'USER_NOT_FOUND');
+    }
     const record: OrderRecord = {
       id: randomUUID(),
       userId: input.userId,
