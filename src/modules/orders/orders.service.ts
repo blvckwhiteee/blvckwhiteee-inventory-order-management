@@ -7,6 +7,9 @@ import { requireUserId } from '../../utils/context';
 import type { AppLogger } from '../../utils/logger';
 import type { CreateOrderResult, IOrdersRepository, Order } from './orders.types';
 
+/** requestHash value backfilled by migration 20261201150200 for pre-existing orders. */
+export const LEGACY_NO_FINGERPRINT = '';
+
 /** Order-independent fingerprint of the request body used for idempotent replays. */
 export const requestFingerprint = (items: StockReservation[]): string => {
   const normalized = [...items]
@@ -35,7 +38,10 @@ export class OrdersService {
       // Keys are scoped per user: another user's key never matches or leaks.
       const existing = await this.ordersRepository.findByIdempotencyKey(userId, idempotencyKey);
       if (existing) {
-        if (existing.requestHash !== requestHash) {
+        // Orders created before the requestHash migration have '' (no fingerprint):
+        // they keep the old contract and are replayed as is.
+        const hasFingerprint = existing.requestHash !== LEGACY_NO_FINGERPRINT;
+        if (hasFingerprint && existing.requestHash !== requestHash) {
           throw new AppError(
             422,
             'Idempotency-Key was already used with a different request body',

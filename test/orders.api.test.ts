@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { App } from '../src/app';
-import { USER_A, USER_B, createItem, createTestApp, placeOrder } from './helpers';
+import { USER_A, USER_B, createItem, createTestApp, createTestStore, placeOrder } from './helpers';
 
 const stockOf = async (app: App, sku: string): Promise<number> => {
   const response = await app.inject({ method: 'GET', url: '/inventory' });
@@ -67,6 +67,32 @@ describe('Orders API (in-memory)', () => {
       expect(response.statusCode).toBe(422);
       expect(response.json()).toMatchObject({ error: 'IDEMPOTENCY_KEY_REUSED' });
       expect(await stockOf(app, 'IDEM-BODY')).toBe(4);
+    });
+
+    it('replays an order created before the requestHash migration (empty fingerprint) with 200', async () => {
+      const store = createTestStore();
+      const legacyApp = createTestApp({ store });
+      const item = await createItem(legacyApp, { sku: 'LEGACY', stockQuantity: 5 });
+      store.orders.set('legacy-order', {
+        id: 'legacy-order',
+        userId: USER_A,
+        idempotencyKey: 'legacy-key-01',
+        requestHash: '',
+        status: 'CREATED',
+        createdAt: new Date(),
+        items: [{ id: 'legacy-item', inventoryId: item.id, quantity: 1 }],
+      });
+
+      const replay = await placeOrder(legacyApp, {
+        idempotencyKey: 'legacy-key-01',
+        items: [{ inventoryId: item.id, quantity: 3 }],
+      });
+      const stock = await stockOf(legacyApp, 'LEGACY');
+      await legacyApp.close();
+
+      expect(replay.statusCode).toBe(200);
+      expect(replay.json().id).toBe('legacy-order');
+      expect(stock).toBe(5);
     });
 
     it('treats the same items in a different order as the same request', async () => {
