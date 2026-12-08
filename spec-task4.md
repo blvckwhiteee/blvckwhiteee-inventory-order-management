@@ -36,8 +36,8 @@
 ## 4. CD і staging (`.github/workflows/cd.yml`, `render.yaml`)
 
 1. `workflow_run` після успішного CI на `push` у `main` → `curl -X POST "$RENDER_DEPLOY_HOOK_URL"`. Без SSH: Render сам збирає `Dockerfile` з гілки `main`.
-2. **Blue-green.** Render піднімає новий екземпляр поруч зі старим і перемикає трафік лише після того, як `healthCheckPath: /health` поверне `200`. Якщо новий екземпляр не стає healthy, старий лишається в роботі.
-3. **Post-deploy.** CD опитує `GET <STAGING_URL>/version`, доки `version` не дорівнює `${{ github.sha }}`. Інакше через 15 хв job падає.
+2. **Blue-green.** Render піднімає новий екземпляр поруч зі старим і перемикає трафік лише після того, як `healthCheckPath: /ready` поверне `200`, тобто після міграції схеми й відповіді БД. Якщо новий екземпляр не стає ready, старий лишається в роботі.
+3. **Post-deploy.** CD опитує `GET <STAGING_URL>/version`, доки `version` не дорівнює `workflow_run.head_sha` (коміт, який пройшов CI), потім перевіряє `/ready`. Інакше через 15 хв job падає.
 
 ## 5. Міграції БД
 
@@ -58,12 +58,15 @@
 4. `git rev-parse --short HEAD`;
 5. `"dev"`.
 
-`GET /health` і далі повертає `200 { status: "ok", traceId }` і прокидає `x-trace-id`. Це healthcheck для Docker і Render.
+- `GET /health` — liveness: процес живий, БД не перевіряється. `200 { status: "ok", traceId }`, прокидає `x-trace-id`.
+- `GET /ready` — readiness для Render (`healthCheckPath`) і Docker (`HEALTHCHECK`): `SELECT 1` до БД. `200 { status: "ready", traceId }`, а якщо БД недоступна — `503 DATABASE_UNAVAILABLE` з `retry-after: 1`.
+
 
 ## 7. Критерії прийняття
 
 - [ ] PR з помилкою форматування, лінтера, тесту або невалідним commit message має червоний CI, і Branch Protection не дає його злити.
 - [ ] `docker build --build-arg GIT_SHA=test123 .` збирається; контейнер мігрує схему, стає healthy, а `GET /version` повертає `test123`.
+- [ ] Health check платформи перевіряє готовність, а не лише живий процес: `GET /ready` повертає `503`, поки БД недоступна, тож новий екземпляр без БД трафік не отримує.
 - [ ] `entrypoint.sh` виконує лише `prisma migrate deploy`; сід, backfill та індекси не запускаються автоматично.
 - [ ] Після merge у `main` `GET /version` на staging повертає SHA цього коміту.
 - [ ] `npm ci && npm run check` і `npm run format:check` зелені на чистому клоні без Docker.
