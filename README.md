@@ -11,6 +11,7 @@
   - [01: Fastify та шари застосунку](./adr/01-architecture-layers.md)
   - [02: PostgreSQL + Prisma v7](./adr/02-database-and-orm.md)
   - [03: Constructor DI + AsyncLocalStorage](./adr/03-dependency-and-context-management.md)
+  - [04: Стратегія тестування й мутаційного тестування](./adr/04-testing-strategy.md)
 - [Власний DoD та стандарти](./standards/)
 
 ## Перевірка без БД
