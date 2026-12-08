@@ -1,6 +1,6 @@
 # Specification: Inventory & Order Management API
 
-Повні HTTP-контракти, ідемпотентність і матриця помилок з кодами Prisma/PostgreSQL — у [docs/api.md](./docs/api.md).
+Повні HTTP-контракти, ідемпотентність і матриця помилок з кодами Prisma/PostgreSQL — у [docs/api.md](./docs/api.md). CI/CD, staging і міграції без простою — у [spec-task4.md](./spec-task4.md).
 
 ## 1. Намір
 

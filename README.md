@@ -6,6 +6,7 @@
 - [Захист роботи - Завдання 1 (DEFENSE)](./DEFENSE.md)
 - [Захист роботи - Завдання 2 (DEFENSE-task2)](./DEFENSE-task2.md)
 - [Захист роботи - Завдання 3: тести й мутаційне тестування (DEFENSE-task3)](./DEFENSE-task3.md) і [специфікація Завдання 3 (spec-task3.md)](./spec-task3.md)
+- [Специфікація Завдання 4: CI/CD і міграції (spec-task4.md)](./spec-task4.md)
 - [Специфікація (spec.md)](./spec.md) і [повні HTTP-контракти та матриця помилок (docs/api.md)](./docs/api.md)
 - Архітектурні рішення (ADR):
   - [01: Fastify та шари застосунку](./adr/01-architecture-layers.md)
