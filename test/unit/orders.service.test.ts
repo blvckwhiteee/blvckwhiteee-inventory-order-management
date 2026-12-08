@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ITransactionManager } from '../../src/db/transaction';
 import type { IInventoryService } from '../../src/modules/inventory/inventory.types';
@@ -7,9 +8,8 @@ import {
   requestFingerprint,
 } from '../../src/modules/orders/orders.service';
 import type { IOrdersRepository, Order } from '../../src/modules/orders/orders.types';
-import { AppError } from '../../src/utils/AppError';
 import { contextStorage } from '../../src/utils/context';
-import { createLogger } from '../../src/utils/logger';
+import { createLogger, type AppLogger } from '../../src/utils/logger';
 
 /**
  * Unit tests for OrdersService: repositories, InventoryService and the
@@ -45,6 +45,7 @@ describe('OrdersService (unit)', () => {
   let repository: { [K in keyof IOrdersRepository]: ReturnType<typeof vi.fn> };
   let inventory: { [K in keyof IInventoryService]: ReturnType<typeof vi.fn> };
   let transactions: ITransactionManager;
+  let logger: AppLogger;
   let service: OrdersService;
 
   beforeEach(() => {
@@ -58,17 +59,43 @@ describe('OrdersService (unit)', () => {
     inventory = { reserveStock: vi.fn(), releaseStock: vi.fn() };
     transactions = { run: (work) => work() };
     vi.spyOn(transactions, 'run');
+    logger = createLogger({ level: 'silent' });
+    vi.spyOn(logger, 'info');
     service = new OrdersService(
       repository as unknown as IOrdersRepository,
       inventory as unknown as IInventoryService,
       transactions,
-      createLogger({ level: 'silent' }),
+      logger,
     );
   });
 
   describe('requestFingerprint', () => {
-    it('returns a sha256 hex digest', () => {
-      expect(requestFingerprint(ITEMS)).toMatch(/^[0-9a-f]{64}$/);
+    it('is the sha256 of the items sorted by inventoryId as [id, quantity] pairs', () => {
+      const expected = createHash('sha256')
+        .update(
+          JSON.stringify([
+            ['inv-a', 2],
+            ['inv-b', 1],
+          ]),
+        )
+        .digest('hex');
+
+      expect(requestFingerprint(ITEMS)).toBe(expected);
+    });
+
+    it('does not depend on the order of the items', () => {
+      expect(requestFingerprint([...ITEMS].reverse())).toBe(requestFingerprint(ITEMS));
+    });
+
+    it('changes when a quantity or an inventoryId changes', () => {
+      const fingerprint = requestFingerprint(ITEMS);
+
+      expect(requestFingerprint([{ inventoryId: 'inv-a', quantity: 3 }, ITEMS[1]])).not.toBe(
+        fingerprint,
+      );
+      expect(requestFingerprint([{ inventoryId: 'inv-c', quantity: 2 }, ITEMS[1]])).not.toBe(
+        fingerprint,
+      );
     });
   });
 
@@ -95,16 +122,26 @@ describe('OrdersService (unit)', () => {
     });
 
     it('reserves stock and creates a new order inside one transaction', async () => {
+      const created = makeOrder();
       repository.findByIdempotencyKey.mockResolvedValue(null);
-      repository.create.mockResolvedValue(makeOrder());
+      repository.create.mockResolvedValue(created);
 
       const result = await asUser(USER, () => service.createOrder('key-0001', ITEMS));
 
       expect(transactions.run).toHaveBeenCalledTimes(1);
       expect(repository.findByIdempotencyKey).toHaveBeenCalledWith(USER, 'key-0001');
-      expect(inventory.reserveStock).toHaveBeenCalled();
-      expect(repository.create).toHaveBeenCalled();
-      expect(result).toBeDefined();
+      expect(inventory.reserveStock).toHaveBeenCalledWith(ITEMS);
+      expect(repository.create).toHaveBeenCalledWith({
+        userId: USER,
+        idempotencyKey: 'key-0001',
+        requestHash: requestFingerprint(ITEMS),
+        items: ITEMS,
+      });
+      expect(result).toEqual({ order: created, replayed: false });
+      expect(logger.info).toHaveBeenCalledWith(
+        { orderId: 'order-1', itemCount: 2 },
+        'order created',
+      );
     });
 
     it('replays an existing order with the same request body without reserving again', async () => {
@@ -116,10 +153,20 @@ describe('OrdersService (unit)', () => {
       expect(result).toEqual({ order: existing, replayed: true });
       expect(inventory.reserveStock).not.toHaveBeenCalled();
       expect(repository.create).not.toHaveBeenCalled();
+      expect(logger.info).toHaveBeenCalledWith(
+        { orderId: 'order-1' },
+        'idempotent replay of existing order',
+      );
+      expect(logger.info).not.toHaveBeenCalledWith(expect.anything(), 'order created');
+    });
+
+    it('treats an empty requestHash (backfilled by the migration) as "no fingerprint"', () => {
+      // Literal on purpose: '' is the value written by migration 20261201150200.
+      expect(LEGACY_NO_FINGERPRINT).toBe('');
     });
 
     it('replays a pre-migration order that has no fingerprint, whatever the body', async () => {
-      const legacy = makeOrder({ requestHash: LEGACY_NO_FINGERPRINT });
+      const legacy = makeOrder({ requestHash: '' });
       repository.findByIdempotencyKey.mockResolvedValue(legacy);
 
       const result = await asUser(USER, () =>
@@ -136,7 +183,11 @@ describe('OrdersService (unit)', () => {
         asUser(USER, () =>
           service.createOrder('key-0001', [{ inventoryId: 'inv-a', quantity: 5 }]),
         ),
-      ).rejects.toBeInstanceOf(AppError);
+      ).rejects.toMatchObject({
+        statusCode: 422,
+        code: 'IDEMPOTENCY_KEY_REUSED',
+        message: 'Idempotency-Key was already used with a different request body',
+      });
       expect(inventory.reserveStock).not.toHaveBeenCalled();
     });
   });
@@ -167,6 +218,7 @@ describe('OrdersService (unit)', () => {
       await expect(asUser(USER, () => service.getById('order-1'))).rejects.toMatchObject({
         statusCode: 404,
         code: 'ORDER_NOT_FOUND',
+        message: 'Order order-1 not found',
       });
     });
   });
@@ -179,8 +231,15 @@ describe('OrdersService (unit)', () => {
       const result = await asUser(USER, () => service.cancelOrder('order-1'));
 
       expect(repository.markCancelled).toHaveBeenCalledWith('order-1');
-      expect(inventory.releaseStock).toHaveBeenCalled();
-      expect(result).toBeDefined();
+      expect(inventory.releaseStock).toHaveBeenCalledWith([
+        { inventoryId: 'inv-a', quantity: 2 },
+        { inventoryId: 'inv-b', quantity: 1 },
+      ]);
+      expect(result).toEqual({ ...makeOrder(), status: 'CANCELLED' });
+      expect(logger.info).toHaveBeenCalledWith(
+        { orderId: 'order-1', itemCount: 2 },
+        'order cancelled',
+      );
     });
 
     it('rejects a second cancellation with 409 and releases nothing', async () => {
@@ -190,6 +249,7 @@ describe('OrdersService (unit)', () => {
       await expect(asUser(USER, () => service.cancelOrder('order-1'))).rejects.toMatchObject({
         statusCode: 409,
         code: 'ORDER_ALREADY_CANCELLED',
+        message: 'Order order-1 is already cancelled',
       });
       expect(inventory.releaseStock).not.toHaveBeenCalled();
     });
