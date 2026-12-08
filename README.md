@@ -23,12 +23,14 @@ npm run start:memory             # API на статичних демо-дани
 ## Тести
 
 ```bash
-make test                        # unit -> integration -> E2E на ізольованій PostgreSQL у Docker (порт 5456), потім down -v
+npm ci && make test              # lint, build, unit/API -> integration -> E2E на ізольованій PostgreSQL (порт 5456), потім down -v
 make mutation                    # Stryker для OrdersService, звіт у reports/mutation/
 npm run test:coverage            # unit-тести OrdersService з порогом 100% покриття
 npm run test:integration         # лише test-db/ (потрібна TEST_DATABASE_URL)
 npm run test:e2e                 # лише test-e2e/: збірка, справжній процес API і fetch
 ```
+
+`make test` не встановлює залежності сам: без `node_modules` він зупиняється з повідомленням «спершу npm ci». Контейнер `inventory-test` і його том видаляються завжди: після успіху, після падіння і при Ctrl+C (тоді код виходу 130).
 
 ## Запуск на PostgreSQL
 
