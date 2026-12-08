@@ -1,4 +1,4 @@
-.PHONY: check version db start start-memory verify
+.PHONY: check version db start start-memory verify test mutation mutation-api
 
 # lint, build, unit/API tests (no database needed)
 check:
@@ -28,3 +28,16 @@ start-memory:
 # README scenario against the running API (BASE_URL, default http://localhost:3000)
 verify:
 	npm run verify
+
+# Whole test pyramid (unit -> integration -> E2E) on an isolated PostgreSQL
+# (compose project "inventory-test", port 5456); always removed afterwards.
+test:
+	node scripts/test-all.mjs
+
+# Mutation testing of the unit-tested domain module (Stryker; report in reports/mutation)
+mutation:
+	npm run test:mutation
+
+# Second mutation run: inventory.service.ts + db-error-mapper.ts on the API tests (reports/mutation-api)
+mutation-api:
+	npm run test:mutation:api

@@ -55,7 +55,10 @@ describe('Restock and order cancellation (in-memory)', () => {
       const zero = await restock(item.id, STAFF_ID, 0);
 
       expect(missing.statusCode).toBe(404);
-      expect(missing.json()).toMatchObject({ error: 'INVENTORY_NOT_FOUND' });
+      expect(missing.json()).toMatchObject({
+        error: 'INVENTORY_NOT_FOUND',
+        message: 'Inventory item 44444444-4444-4444-8444-444444444444 not found',
+      });
       expect(zero.statusCode).toBe(400);
     });
   });

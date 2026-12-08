@@ -5,11 +5,13 @@
 
 - [Захист роботи - Завдання 1 (DEFENSE)](./DEFENSE.md)
 - [Захист роботи - Завдання 2 (DEFENSE-task2)](./DEFENSE-task2.md)
+- [Захист роботи - Завдання 3: тести й мутаційне тестування (DEFENSE-task3)](./DEFENSE-task3.md) і [специфікація Завдання 3 (spec-task3.md)](./spec-task3.md)
 - [Специфікація (spec.md)](./spec.md) і [повні HTTP-контракти та матриця помилок (docs/api.md)](./docs/api.md)
 - Архітектурні рішення (ADR):
   - [01: Fastify та шари застосунку](./adr/01-architecture-layers.md)
   - [02: PostgreSQL + Prisma v7](./adr/02-database-and-orm.md)
   - [03: Constructor DI + AsyncLocalStorage](./adr/03-dependency-and-context-management.md)
+  - [04: Стратегія тестування й мутаційного тестування](./adr/04-testing-strategy.md)
 - [Власний DoD та стандарти](./standards/)
 
 ## Перевірка без БД
@@ -18,6 +20,18 @@
 npm ci && npm run check          # lint, build, unit/API тести (In-Memory)
 npm run start:memory             # API на статичних демо-даних, без PostgreSQL
 ```
+
+## Тести
+
+```bash
+npm ci && make test              # lint, build, unit/API -> integration -> E2E на ізольованій PostgreSQL (порт 5456), потім down -v
+make mutation                    # Stryker для OrdersService, звіт у reports/mutation/
+npm run test:coverage            # unit-тести OrdersService з порогом 100% покриття
+npm run test:integration         # лише test-db/ (потрібна TEST_DATABASE_URL)
+npm run test:e2e                 # лише test-e2e/: збірка, справжній процес API і fetch
+```
+
+`make test` не встановлює залежності сам: без `node_modules` він зупиняється з повідомленням «спершу npm ci». Контейнер `inventory-test` і його том видаляються завжди: після успіху, після падіння і при Ctrl+C (тоді код виходу 130).
 
 ## Запуск на PostgreSQL
 

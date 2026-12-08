@@ -114,6 +114,33 @@ describe('Context-bound logger', () => {
     });
   });
 
+  it('logs every inventory business operation with its key fields', async () => {
+    const { app, lines } = setup();
+    const item = await createItem(app, { sku: 'LOG-OPS', stockQuantity: 5 });
+    await app.inject({
+      method: 'POST',
+      url: `/inventory/${item.id}/restock`,
+      headers: { 'x-user-id': STAFF_ID },
+      payload: { quantity: 4 },
+    });
+    const order = await placeOrder(app, { items: [{ inventoryId: item.id, quantity: 2 }] });
+    await app.inject({
+      method: 'POST',
+      url: `/orders/${order.json().id}/cancel`,
+      headers: { 'x-user-id': USER_A },
+    });
+    await app.close();
+
+    const find = (msg: string) => lines.find((line) => line.msg === msg);
+    expect(find('inventory item created')).toMatchObject({
+      inventoryId: item.id,
+      userId: STAFF_ID,
+    });
+    expect(find('inventory item restocked')).toMatchObject({ inventoryId: item.id, quantity: 4 });
+    expect(find('stock reserved')).toMatchObject({ itemCount: 1, userId: USER_A });
+    expect(find('stock released')).toMatchObject({ itemCount: 1, userId: USER_A });
+  });
+
   it('marks log lines written outside a request with traceId "system"', async () => {
     const { app, container, lines } = setup();
     container.logger.info('startup');

@@ -67,6 +67,47 @@ describe('mapDatabaseError', () => {
     expect(mapDatabaseError(error)).toMatchObject({ statusCode, code });
   });
 
+  // Every connection-level code and adapter kind is mapped explicitly: a code
+  // dropped from the lists would otherwise turn a DB outage into a 500.
+  it.each([
+    'P1001',
+    'P1002',
+    'P1008',
+    'P1017',
+    'P2024',
+    'P2028',
+    'ECONNREFUSED',
+    'ECONNRESET',
+    'ETIMEDOUT',
+    'ENOTFOUND',
+    'EHOSTUNREACH',
+    'ENETUNREACH',
+    'EPIPE',
+  ])('maps connection error code %s to 503 DATABASE_UNAVAILABLE', (code) => {
+    expect(mapDatabaseError(knownError(code))).toMatchObject({
+      statusCode: 503,
+      code: 'DATABASE_UNAVAILABLE',
+    });
+  });
+
+  it.each(['DatabaseNotReachable', 'ConnectionClosed', 'SocketTimeout'])(
+    'maps driver adapter kind %s to 503 DATABASE_UNAVAILABLE',
+    (kind) => {
+      expect(mapDatabaseError(knownError('P2010', adapterMeta({ kind })))).toMatchObject({
+        statusCode: 503,
+        code: 'DATABASE_UNAVAILABLE',
+      });
+    },
+  );
+
+  it('maps the OrderItem -> Inventory foreign key to 404 INVENTORY_NOT_FOUND', () => {
+    expect(
+      mapDatabaseError(
+        knownError('P2003', adapterMeta({ constraint: { index: 'OrderItem_inventoryId_fkey' } })),
+      ),
+    ).toMatchObject({ statusCode: 404, code: 'INVENTORY_NOT_FOUND' });
+  });
+
   it('ignores errors that are not database errors', () => {
     expect(mapDatabaseError(new Error('boom'))).toBeNull();
     expect(mapDatabaseError(knownError('P2010'))).toBeNull();
