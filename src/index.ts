@@ -1,23 +1,43 @@
-import { Pool } from 'pg';
-import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '@prisma/client';
 import { buildApp } from './app';
+import { createContainer, type Container } from './container';
+import { InMemoryStore } from './db/memory-store';
+import { createPrismaClient } from './db/prisma';
+import { createLogger } from './utils/logger';
 
-const connectionString = process.env.DATABASE_URL;
-const pool = new Pool({ connectionString });
-const adapter = new PrismaPg(pool);
-const prisma = new PrismaClient({ adapter });
+type Storage = 'memory' | 'postgres';
 
-const app = buildApp();
+const logger = createLogger();
+
+/** `--storage=memory` (CLI) or STORAGE env; PostgreSQL by default. */
+const resolveStorage = (): Storage => {
+  const cliValue = process.argv.find((arg) => arg.startsWith('--storage='))?.split('=')[1];
+  const value = cliValue ?? process.env.STORAGE ?? 'postgres';
+  if (value !== 'memory' && value !== 'postgres') {
+    throw new Error(`Unsupported storage "${value}", expected "memory" or "postgres"`);
+  }
+  return value;
+};
+
+const createPostgresContainer = async (): Promise<Container> => {
+  const prisma = createPrismaClient(process.env.DATABASE_URL, logger);
+  await prisma.$queryRaw`SELECT now()`;
+  logger.info('database connection established (fail-fast check passed)');
+  return createContainer({ logger, prisma });
+};
 
 const start = async () => {
   try {
-    await prisma.$queryRaw`SELECT now()`;
-    app.log.info('Database connection established (Fail-fast check passed).');
+    const storage = resolveStorage();
+    const container =
+      storage === 'memory'
+        ? createContainer({ logger, store: InMemoryStore.withDemoData() })
+        : await createPostgresContainer();
 
-    await app.listen({ port: 3000 });
+    const app = buildApp(container);
+    await app.listen({ port: Number(process.env.PORT ?? 3000) });
+    logger.info({ storage }, 'server started');
   } catch (err) {
-    app.log.error({ err }, 'Failed to start server');
+    logger.fatal({ err }, 'failed to start server');
     process.exit(1);
   }
 };
