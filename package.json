@@ -12,6 +12,7 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "test": "vitest run --dir test",
+    "test:coverage": "vitest run --dir test/unit --coverage.enabled --coverage.provider=v8 --coverage.include=src/modules/orders/orders.service.ts --coverage.reporter=text-summary --coverage.thresholds.100",
     "test:db": "vitest run --config vitest.db.config.mts",
     "check": "npm run lint && npm run build && npm run test",
     "prepare": "husky",
@@ -29,6 +30,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/pg": "^8.23.1",
+    "@vitest/coverage-v8": "^5.1.1",
     "eslint": "^10.15.0",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.2",
