@@ -1,0 +1,12 @@
+import { defineConfig } from 'vitest/config';
+
+/** End-to-end tests over a real API process and real HTTP (`npm run test:e2e`). */
+export default defineConfig({
+  test: {
+    dir: 'test-e2e',
+    globalSetup: ['test-e2e/global-setup.ts'],
+    fileParallelism: false,
+    testTimeout: 20_000,
+    hookTimeout: 60_000,
+  },
+});
