@@ -21,7 +21,7 @@ Accepted
 - **GitHub Actions + Render (Blueprint `render.yaml`, Deploy Hook) (обрано):**
   - _Плюси:_
     - CI поруч із кодом, статуси інтегровані з Branch Protection;
-    - Render сам збирає `Dockerfile`, `healthCheckPath` дає zero-downtime перемикання;
+    - Render сам збирає `Dockerfile`, `healthCheckPath: /ready` дає zero-downtime перемикання лише на готовий екземпляр;
     - безкоштовні web-сервіс і Postgres;
     - у GitHub лише один секрет — URL Deploy Hook.
   - _Мінуси:_
@@ -47,7 +47,7 @@ Accepted
   - job `check`: `npm ci` → `format:check` → `lint` → `build` → `test` на In-Memory, без БД;
   - job `conventional-commits`: заголовок PR через `amannn/action-semantic-pull-request` і коміти діапазону PR через `wagoid/commitlint-github-action` + `commitlint.config.mjs`.
   - Обидва статуси обов'язкові в Branch Protection на `main`.
-- **CD:** `.github/workflows/cd.yml` через `workflow_run` після зеленого CI на `push` у `main` викликає Render Deploy Hook. Далі опитує `GET /version`, доки той не поверне `workflow_run.head_sha`. Render (`render.yaml`, `autoDeploy: false`) сам збирає `Dockerfile` і перемикає трафік після `/health`.
+- **CD:** `.github/workflows/cd.yml` через `workflow_run` після зеленого CI на `push` у `main` викликає Render Deploy Hook. Далі опитує `GET /version`, доки той не поверне `workflow_run.head_sha`. Render (`render.yaml`, `autoDeploy: false`) сам збирає `Dockerfile` і перемикає трафік лише після `200` на `/ready` (міграція схеми виконана, БД відповідає); `/health` лишається liveness-перевіркою без БД.
 
 ## Consequences
 
