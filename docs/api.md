@@ -10,15 +10,15 @@
 
 ## Ендпоінти
 
-| Метод і шлях | Вхід | Успіх | Помилки |
-| --- | --- | --- | --- |
-| `GET /inventory` | — | `200` `[{ id, sku, name, stockQuantity }]`, сортування за `sku` | `503` |
-| `POST /inventory` | `x-user-id` (роль `STAFF`); body `{ sku: string(1..64), name: string(1..200), stockQuantity: int ≥ 0 }` | `201` створений товар | `400`, `403 FORBIDDEN`, `409 SKU_ALREADY_EXISTS`, `503` |
-| `POST /inventory/:id/restock` | `x-user-id` (роль `STAFF`); body `{ quantity: int ≥ 1 }` | `200` товар з новим залишком (атомарний `+ quantity`) | `400`, `403 FORBIDDEN`, `404 INVENTORY_NOT_FOUND`, `503` |
-| `POST /orders` | `x-user-id`, `Idempotency-Key` (8..128 символів); body `{ items: [{ inventoryId: uuid, quantity: int ≥ 1 }] }`, 1..50 позицій без дублікатів `inventoryId` | `201` `{ id, userId, status, createdAt, items: [{ inventoryId, sku, name, quantity }] }`; повтор — `200` (див. «Ідемпотентність») | `400`, `404 USER_NOT_FOUND` / `INVENTORY_NOT_FOUND`, `409 INSUFFICIENT_STOCK`, `422 IDEMPOTENCY_KEY_REUSED`, `503` |
-| `GET /orders` | `x-user-id` | `200` замовлення користувача з позиціями, від нових до старих | `400`, `503` |
-| `GET /orders/:id` | `x-user-id`, `id` (uuid) | `200` замовлення з позиціями | `400`, `404 ORDER_NOT_FOUND` (зокрема чуже), `503` |
-| `POST /orders/:id/cancel` | `x-user-id` (власник) | `200` замовлення зі статусом `CANCELLED`; залишки всіх позицій повертаються в тій самій транзакції | `400`, `404 ORDER_NOT_FOUND` (зокрема чуже), `409 ORDER_ALREADY_CANCELLED` (повторне, зокрема конкурентне скасування), `500 STOCK_RELEASE_FAILED`, `503` |
+| Метод і шлях                  | Вхід                                                                                                                                                       | Успіх                                                                                                                             | Помилки                                                                                                                                                  |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /inventory`              | —                                                                                                                                                          | `200` `[{ id, sku, name, stockQuantity }]`, сортування за `sku`                                                                   | `503`                                                                                                                                                    |
+| `POST /inventory`             | `x-user-id` (роль `STAFF`); body `{ sku: string(1..64), name: string(1..200), stockQuantity: int ≥ 0 }`                                                    | `201` створений товар                                                                                                             | `400`, `403 FORBIDDEN`, `409 SKU_ALREADY_EXISTS`, `503`                                                                                                  |
+| `POST /inventory/:id/restock` | `x-user-id` (роль `STAFF`); body `{ quantity: int ≥ 1 }`                                                                                                   | `200` товар з новим залишком (атомарний `+ quantity`)                                                                             | `400`, `403 FORBIDDEN`, `404 INVENTORY_NOT_FOUND`, `503`                                                                                                 |
+| `POST /orders`                | `x-user-id`, `Idempotency-Key` (8..128 символів); body `{ items: [{ inventoryId: uuid, quantity: int ≥ 1 }] }`, 1..50 позицій без дублікатів `inventoryId` | `201` `{ id, userId, status, createdAt, items: [{ inventoryId, sku, name, quantity }] }`; повтор — `200` (див. «Ідемпотентність») | `400`, `404 USER_NOT_FOUND` / `INVENTORY_NOT_FOUND`, `409 INSUFFICIENT_STOCK`, `422 IDEMPOTENCY_KEY_REUSED`, `503`                                       |
+| `GET /orders`                 | `x-user-id`                                                                                                                                                | `200` замовлення користувача з позиціями, від нових до старих                                                                     | `400`, `503`                                                                                                                                             |
+| `GET /orders/:id`             | `x-user-id`, `id` (uuid)                                                                                                                                   | `200` замовлення з позиціями                                                                                                      | `400`, `404 ORDER_NOT_FOUND` (зокрема чуже), `503`                                                                                                       |
+| `POST /orders/:id/cancel`     | `x-user-id` (власник)                                                                                                                                      | `200` замовлення зі статусом `CANCELLED`; залишки всіх позицій повертаються в тій самій транзакції                                | `400`, `404 ORDER_NOT_FOUND` (зокрема чуже), `409 ORDER_ALREADY_CANCELLED` (повторне, зокрема конкурентне скасування), `500 STOCK_RELEASE_FAILED`, `503` |
 
 ## Ідемпотентність і повтори
 
@@ -38,18 +38,19 @@
 
 ## Матриця помилок
 
-| HTTP | Код | Причина |
-| --- | --- | --- |
-| `400` | `VALIDATION_ERROR` | Невалідне тіло, параметри або заголовки (`x-user-id`, `Idempotency-Key`), зламаний або порожній JSON |
-| `403` | `FORBIDDEN` | Ініціатор зміни складу не має ролі `STAFF` або невідомий (однакова відповідь, щоб не розкривати існування id) |
-| `404` | `ORDER_NOT_FOUND`, `INVENTORY_NOT_FOUND`, `USER_NOT_FOUND`, `RECORD_NOT_FOUND` | Сутності немає або вона чужа; Prisma `P2025`, FK `P2003` (код за назвою обмеження) |
-| `409` | `INSUFFICIENT_STOCK`, `ORDER_ALREADY_CANCELLED`, `SKU_ALREADY_EXISTS`, `IDEMPOTENCY_KEY_CONFLICT` | Бракує залишку; повторне скасування; Prisma `P2002` (код за назвою унікального індексу); `IDEMPOTENCY_KEY_CONFLICT` — лише якщо гонка ключа не розв'язалась за 3 повтори |
-| `413`, `415` | `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE` | Тіло більше за ліміт Fastify; `content-type` не `application/json` |
-| `422` | `IDEMPOTENCY_KEY_REUSED` | Той самий `Idempotency-Key` з іншим тілом |
-| `503` | `DATABASE_UNAVAILABLE`, `DATABASE_TIMEOUT`, `TRANSACTION_CONFLICT` | Причини: див. нижче |
-| `500` | `INTERNAL_SERVER_ERROR`, `STOCK_RELEASE_FAILED` | Будь-яка інша необроблена помилка (і код `AppError` за замовчуванням); не вдалося повернути залишок при скасуванні (rollback) |
+| HTTP         | Код                                                                                               | Причина                                                                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `400`        | `VALIDATION_ERROR`                                                                                | Невалідне тіло, параметри або заголовки (`x-user-id`, `Idempotency-Key`), зламаний або порожній JSON                                                                     |
+| `403`        | `FORBIDDEN`                                                                                       | Ініціатор зміни складу не має ролі `STAFF` або невідомий (однакова відповідь, щоб не розкривати існування id)                                                            |
+| `404`        | `ORDER_NOT_FOUND`, `INVENTORY_NOT_FOUND`, `USER_NOT_FOUND`, `RECORD_NOT_FOUND`                    | Сутності немає або вона чужа; Prisma `P2025`, FK `P2003` (код за назвою обмеження)                                                                                       |
+| `409`        | `INSUFFICIENT_STOCK`, `ORDER_ALREADY_CANCELLED`, `SKU_ALREADY_EXISTS`, `IDEMPOTENCY_KEY_CONFLICT` | Бракує залишку; повторне скасування; Prisma `P2002` (код за назвою унікального індексу); `IDEMPOTENCY_KEY_CONFLICT` — лише якщо гонка ключа не розв'язалась за 3 повтори |
+| `413`, `415` | `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`                                                     | Тіло більше за ліміт Fastify; `content-type` не `application/json`                                                                                                       |
+| `422`        | `IDEMPOTENCY_KEY_REUSED`                                                                          | Той самий `Idempotency-Key` з іншим тілом                                                                                                                                |
+| `503`        | `DATABASE_UNAVAILABLE`, `DATABASE_TIMEOUT`, `TRANSACTION_CONFLICT`                                | Причини: див. нижче                                                                                                                                                      |
+| `500`        | `INTERNAL_SERVER_ERROR`, `STOCK_RELEASE_FAILED`                                                   | Будь-яка інша необроблена помилка (і код `AppError` за замовчуванням); не вдалося повернути залишок при скасуванні (rollback)                                            |
 
 Причини `503` (усі з заголовком `Retry-After: 1`):
+
 - `DATABASE_UNAVAILABLE`:
   - немає з'єднання: `P1001`, `P1008`, `P1017`, `P2024`, помилка ініціалізації;
   - таймаут підключення пулу `DB_CONNECT_TIMEOUT_MS`;
@@ -61,6 +62,7 @@
 Внутрішні коди Fastify (`FST_ERR_*`) назовні не віддаються: вони лише в лозі (`fastifyCode`). Мапінг виконує лише глобальний `setErrorHandler` (`src/db/db-error-mapper.ts`), у сервісах немає `try/catch`.
 
 Транзакція повторюється до 3 разів лише в двох випадках:
+
 - `P2034` / `TransactionWriteConflict` (serialization `40001`, deadlock `40P01`);
 - `P2002` на індексі `Order_userId_idempotencyKey_key`.
 

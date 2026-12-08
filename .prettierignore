@@ -1,0 +1,15 @@
+# Generated or installed
+node_modules
+dist
+coverage
+reports
+.stryker-tmp
+package-lock.json
+prisma/migrations
+.husky/_
+
+# Frozen submissions of previous tasks (not rewritten after their review)
+DEFENSE.md
+DEFENSE-task2.md
+DEFENSE-task3.md
+adr/01-architecture-layers.md

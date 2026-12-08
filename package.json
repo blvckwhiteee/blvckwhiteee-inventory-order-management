@@ -10,7 +10,9 @@
     "start:memory": "node dist/src/index.js --storage=memory",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
+    "lint:commits": "commitlint --from origin/main --to HEAD --verbose",
     "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "vitest run --dir test",
     "test:coverage": "vitest run --dir test/unit --coverage.enabled --coverage.provider=v8 --coverage.include=src/modules/orders/orders.service.ts --coverage.reporter=text-summary --coverage.thresholds.100",
     "test:coverage:all": "vitest run --config vitest.coverage.config.mts",
@@ -37,6 +39,8 @@
     ]
   },
   "devDependencies": {
+    "@commitlint/cli": "^20.5.3",
+    "@commitlint/config-conventional": "^20.5.3",
     "@eslint/js": "^10.0.1",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",
