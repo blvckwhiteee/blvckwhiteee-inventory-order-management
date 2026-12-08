@@ -6,7 +6,7 @@
  *   1. lint, build
  *   2. docker compose -p inventory-test up -d   (POSTGRES_PORT=5456, not the dev DB)
  *   3. wait until PostgreSQL accepts TCP connections (pg_isready -h 127.0.0.1)
- *   4. unit + API (test/) -> integration (test-db/) -> E2E (test-e2e/)
+ *   4. unit + API with coverage thresholds (test/) -> integration (test-db/) -> E2E (test-e2e/)
  *   5. docker compose -p inventory-test down -v   ALWAYS: after success, failure,
  *      or Ctrl+C / SIGTERM
  *
@@ -93,7 +93,12 @@ const steps = [
   ['build', () => run('build', 'npm run build')],
   ['start isolated PostgreSQL', () => run('docker', compose('up -d'))],
   ['wait for PostgreSQL', waitForPostgres],
-  ['unit + API tests', () => run('unit + API', 'npm run test')],
+  // test/ with branch/line thresholds for the critical logic (fails the run below them)
+  [
+    'unit + API tests with coverage',
+    () => run('unit + API + coverage', 'npm run test:coverage:all'),
+  ],
+  ['OrdersService 100% coverage', () => run('unit coverage', 'npm run test:coverage')],
   ['integration tests', () => run('integration', 'npm run test:integration')],
   ['e2e tests', () => run('e2e', 'npm run test:e2e')],
 ];

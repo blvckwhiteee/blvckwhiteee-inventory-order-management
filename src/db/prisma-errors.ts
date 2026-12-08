@@ -18,12 +18,6 @@ export const constraintName = (meta: unknown): string | undefined => {
     : undefined;
 };
 
-export const isPrismaError = (
-  error: unknown,
-  ...codes: string[]
-): error is Prisma.PrismaClientKnownRequestError =>
-  error instanceof Prisma.PrismaClientKnownRequestError && codes.includes(error.code);
-
 export const IDEMPOTENCY_KEY_INDEX = 'Order_userId_idempotencyKey_key';
 
 /**

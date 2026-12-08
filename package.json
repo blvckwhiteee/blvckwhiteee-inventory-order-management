@@ -13,6 +13,7 @@
     "format": "prettier --write .",
     "test": "vitest run --dir test",
     "test:coverage": "vitest run --dir test/unit --coverage.enabled --coverage.provider=v8 --coverage.include=src/modules/orders/orders.service.ts --coverage.reporter=text-summary --coverage.thresholds.100",
+    "test:coverage:all": "vitest run --config vitest.coverage.config.mts",
     "test:db": "vitest run --config vitest.db.config.mts",
     "test:integration": "vitest run --config vitest.db.config.mts",
     "test:e2e": "npm run build && vitest run --config vitest.e2e.config.mts",
