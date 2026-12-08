@@ -1,4 +1,4 @@
-.PHONY: check version db start start-memory verify test mutation
+.PHONY: check version db start start-memory verify test mutation mutation-api
 
 # lint, build, unit/API tests (no database needed)
 check:
@@ -37,3 +37,7 @@ test:
 # Mutation testing of the unit-tested domain module (Stryker; report in reports/mutation)
 mutation:
 	npm run test:mutation
+
+# Second mutation run: inventory.service.ts + db-error-mapper.ts on the API tests (reports/mutation-api)
+mutation-api:
+	npm run test:mutation:api
