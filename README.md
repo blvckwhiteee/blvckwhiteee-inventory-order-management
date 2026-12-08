@@ -46,6 +46,8 @@ npm run db:check-migrations      # міграції == schema.prisma (exit 0, і
 
 `npm run db:check-migrations` застосовує всі міграції до порожньої бази `SHADOW_DATABASE_URL` і порівнює результат зі `schema.prisma` (`prisma migrate diff --exit-code`). Базу треба створити один раз: `docker compose exec postgres createdb -U admin inventory_shadow`.
 
+Те саме через make: `make db` (Docker, міграції, сід), `make start` (збірка й запуск API), у другому терміналі `make verify`. Остання ціль проганяє сценарій нижче проти запущеного API, включно з `GET /version` (коміт запущеного коду), і друкує `N/N checks passed`.
+
 ## Приклади запитів
 
 Демо-дані з фіксованими id однакові в обох режимах: покупець `...0001` (`CUSTOMER`) і працівник складу `...0002` (`STAFF`).

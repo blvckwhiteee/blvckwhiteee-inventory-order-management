@@ -3,6 +3,7 @@ import { createContainer, type Container } from './container';
 import { InMemoryStore } from './db/memory-store';
 import { createPrismaClient } from './db/prisma';
 import { createLogger } from './utils/logger';
+import { resolveAppVersion } from './utils/version';
 
 type Storage = 'memory' | 'postgres';
 
@@ -33,9 +34,10 @@ const start = async () => {
         ? createContainer({ logger, store: InMemoryStore.withDemoData() })
         : await createPostgresContainer();
 
-    const app = buildApp(container);
+    const version = resolveAppVersion();
+    const app = buildApp(container, { version });
     await app.listen({ port: Number(process.env.PORT ?? 3000) });
-    logger.info({ storage }, 'server started');
+    logger.info({ storage, version }, 'server started');
   } catch (err) {
     logger.fatal({ err }, 'failed to start server');
     process.exit(1);

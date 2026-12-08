@@ -34,7 +34,12 @@ const isClientError = (error: unknown): error is FastifyError & { statusCode: nu
   error.statusCode >= 400 &&
   error.statusCode < 500;
 
-export const buildApp = (container: Container) => {
+export interface AppOptions {
+  /** Exposed by GET /version (see resolveAppVersion). */
+  version?: string;
+}
+
+export const buildApp = (container: Container, { version = 'unknown' }: AppOptions = {}) => {
   const app = Fastify({
     loggerInstance: container.logger,
     // Request lifecycle is logged by our hooks inside AsyncLocalStorage context.
@@ -134,6 +139,8 @@ export const buildApp = (container: Container) => {
       traceId: getTraceId(),
     });
   });
+
+  app.get('/version', async () => ({ version, traceId: getTraceId() }));
 
   app.get('/health', async () => ({
     status: 'ok',
