@@ -1,3 +1,6 @@
+.PHONY: check version test
+
+# lint, build, unit/API tests (no database needed)
 check:
 	npm run lint
 	npm run build
@@ -5,3 +8,8 @@ check:
 
 version:
 	@echo "Git SHA (App Version): $$(git rev-parse HEAD)"
+
+# Whole test pyramid (unit -> integration -> E2E) on an isolated PostgreSQL
+# (compose project "inventory-test", port 5456); always removed afterwards.
+test:
+	node scripts/test-all.mjs
