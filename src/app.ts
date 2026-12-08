@@ -6,6 +6,7 @@ import { ordersRoutes } from './modules/orders/orders.routes';
 import { contextStorage, getCorrelationId, getTraceId } from './utils/context';
 import { mapDatabaseError } from './db/db-error-mapper';
 import { AppError } from './utils/AppError';
+import { DEFAULT_VERSION } from './utils/version';
 
 const TRACE_HEADER = 'x-trace-id';
 const CORRELATION_HEADER = 'x-correlation-id';
@@ -39,7 +40,7 @@ export interface AppOptions {
   version?: string;
 }
 
-export const buildApp = (container: Container, { version = 'unknown' }: AppOptions = {}) => {
+export const buildApp = (container: Container, { version = DEFAULT_VERSION }: AppOptions = {}) => {
   const app = Fastify({
     loggerInstance: container.logger,
     // Request lifecycle is logged by our hooks inside AsyncLocalStorage context.
