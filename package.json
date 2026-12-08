@@ -14,6 +14,7 @@
     "test": "vitest run --dir test",
     "test:coverage": "vitest run --dir test/unit --coverage.enabled --coverage.provider=v8 --coverage.include=src/modules/orders/orders.service.ts --coverage.reporter=text-summary --coverage.thresholds.100",
     "test:db": "vitest run --config vitest.db.config.mts",
+    "test:integration": "vitest run --config vitest.db.config.mts",
     "check": "npm run lint && npm run build && npm run test",
     "prepare": "husky",
     "db:migrate": "prisma migrate deploy",
