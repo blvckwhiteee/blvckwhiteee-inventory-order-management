@@ -36,7 +36,11 @@ const start = async () => {
 
     const version = resolveAppVersion();
     const app = buildApp(container, { version });
-    await app.listen({ port: Number(process.env.PORT ?? 3000) });
+    // HOST=0.0.0.0 in containers (Dockerfile); localhost by default for local runs.
+    await app.listen({
+      port: Number(process.env.PORT ?? 3000),
+      host: process.env.HOST ?? 'localhost',
+    });
     logger.info({ storage, version }, 'server started');
   } catch (err) {
     logger.fatal({ err }, 'failed to start server');
