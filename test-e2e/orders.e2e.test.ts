@@ -154,3 +154,37 @@ describe('Order workflow over live HTTP', () => {
     });
   });
 });
+
+describe('Inventory access and service version over live HTTP', () => {
+  const restock = (inventoryId: string, userId: string | undefined, quantity: number) =>
+    api('POST', `/inventory/${inventoryId}/restock`, { userId, body: { quantity } });
+
+  it('lets the seeded STAFF user restock: 200 and the stock grows', async () => {
+    const item = await createItem(3);
+
+    const response = await restock(item.id, DEMO_STAFF.id, 4);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ id: item.id, stockQuantity: 7 });
+    expect(await stockOf(item.id)).toBe(7);
+  });
+
+  it('denies restock to the seeded CUSTOMER (403) and without x-user-id (400), stock unchanged', async () => {
+    const item = await createItem(3);
+
+    const customer = await restock(item.id, DEMO_USER.id, 4);
+    const anonymous = await restock(item.id, undefined, 4);
+
+    expect([customer.status, customer.body.error]).toEqual([403, 'FORBIDDEN']);
+    expect([anonymous.status, anonymous.body.error]).toEqual([400, 'VALIDATION_ERROR']);
+    expect(await stockOf(item.id)).toBe(3);
+  });
+
+  it('reports a non-empty version of the running process on GET /version', async () => {
+    const response = await api('GET', '/version');
+
+    expect(response.status).toBe(200);
+    expect(response.body.version).toEqual(expect.stringMatching(/^\S+$/));
+    expect(response.body.version).not.toBe('unknown');
+  });
+});
