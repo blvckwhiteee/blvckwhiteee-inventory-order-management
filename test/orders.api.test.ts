@@ -212,6 +212,48 @@ describe('Orders API (in-memory)', () => {
       expect(response.json()).toMatchObject({ error: 'INVENTORY_NOT_FOUND' });
     });
 
+    it('reports unknown items as 404 even when another item of the order is short', async () => {
+      const short = await createItem(app, { sku: 'MIX-SHORT', stockQuantity: 1 });
+      const unknownA = '55555555-5555-4555-8555-555555555555';
+      const unknownB = '66666666-6666-4666-8666-666666666666';
+
+      const response = await placeOrder(app, {
+        items: [
+          { inventoryId: short.id, quantity: 5 },
+          { inventoryId: unknownA, quantity: 1 },
+          { inventoryId: unknownB, quantity: 1 },
+        ],
+      });
+
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toMatchObject({
+        error: 'INVENTORY_NOT_FOUND',
+        message: `Inventory items not found: ${unknownA}, ${unknownB}`,
+      });
+      expect(await stockOf(app, 'MIX-SHORT')).toBe(1);
+    });
+
+    it('names only the short items in 409 INSUFFICIENT_STOCK', async () => {
+      const enough = await createItem(app, { sku: 'MIX-ENOUGH', stockQuantity: 10 });
+      const lowA = await createItem(app, { sku: 'MIX-LOW-A', stockQuantity: 1 });
+      const lowB = await createItem(app, { sku: 'MIX-LOW-B', stockQuantity: 1 });
+
+      const response = await placeOrder(app, {
+        items: [
+          { inventoryId: lowA.id, quantity: 3 },
+          { inventoryId: enough.id, quantity: 2 },
+          { inventoryId: lowB.id, quantity: 3 },
+        ],
+      });
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({
+        error: 'INSUFFICIENT_STOCK',
+        message: `Insufficient stock for inventory items: ${lowA.id}, ${lowB.id}`,
+      });
+      expect(await stockOf(app, 'MIX-ENOUGH')).toBe(10);
+    });
+
     it('returns 400 for duplicated inventory items in one order', async () => {
       const item = await createItem(app, { sku: 'DUP-ITEM', stockQuantity: 5 });
 

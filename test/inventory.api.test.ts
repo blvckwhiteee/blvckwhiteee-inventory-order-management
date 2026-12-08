@@ -47,7 +47,10 @@ describe('Inventory API (in-memory)', () => {
     });
 
     expect(response.statusCode).toBe(409);
-    expect(response.json()).toMatchObject({ error: 'SKU_ALREADY_EXISTS' });
+    expect(response.json()).toMatchObject({
+      error: 'SKU_ALREADY_EXISTS',
+      message: 'SKU "DUP" already exists',
+    });
   });
 
   describe('access: only STAFF changes the inventory', () => {

@@ -13,5 +13,5 @@ export default {
   htmlReporter: { fileName: 'reports/mutation-api/mutation.html' },
   jsonReporter: { fileName: 'reports/mutation-api/mutation.json' },
   tempDirName: '.stryker-tmp',
-  thresholds: { high: 90, low: 80, break: null },
+  thresholds: { high: 95, low: 90, break: 90 },
 };
