@@ -25,4 +25,19 @@ describe('Smoke Test', () => {
     });
     await app.close();
   });
+
+  it('reports the running version on /version', async () => {
+    const app = buildApp(createContainer({ logger: createLogger({ level: 'silent' }) }), {
+      version: 'abc1234',
+    });
+
+    const response = await app.inject({ method: 'GET', url: '/version' });
+    await app.close();
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      version: 'abc1234',
+      traceId: response.headers['x-trace-id'],
+    });
+  });
 });

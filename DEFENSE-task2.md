@@ -36,14 +36,18 @@ HTTP API (каталог, замовлення, перегляд) спершу �
 
 ## Перевірка
 
-1. **Чистий клон без `.env` і Docker:** `npm ci && npm run check` → exit `0`, без `warn`, 11 файлів, **95 passed**.
-2. **PostgreSQL:** `docker compose up -d && npm run test:db` → 6 файлів, **23 passed**, робоча база до і після прогону однакова. `npm run db:check-migrations` → `No difference detected`.
-3. **Аудит:** `npm run audit:repro` → 3/3 `REPRODUCED` (саме очікувані тести падають «до» і проходять «після»).
-4. **Вручну за README:**
-   * поповнення: `STAFF` → `200`, покупець → `403`, без `x-user-id` → `400`;
-   * `POST /orders` → `201`, повтор → `200`, нестача → `409`;
-   * скасування → `200` і залишок повертається, повторне → `409`;
-   * `docker compose stop postgres` → `GET /inventory` дає `503`; у лозі `database error` з `traceId` запиту і `db pool error` з `traceId: system`;
-   * усі рядки запиту мають один `traceId` і `userId` ініціатора, а рядки `db query` — ще й `rows`; два запити з однаковим вхідним `x-trace-id` отримали різні `traceId`.
+**Перевірка (на реально запущеній системі):** `make db && make start`, потім `make verify` → `12/12 checks passed`:
+- каталог `200`;
+- поповнення: `STAFF` → `200`, покупець → `403`, без `x-user-id` → `400`;
+- замовлення `201`, повтор із тим самим `Idempotency-Key` → `200` без повторного списання;
+- нестача → `409`, зламаний JSON → `400`;
+- скасування → `200` з поверненням залишку, повторне → `409`;
+- однаковий вхідний `x-trace-id` → різні серверні `traceId`.
 
-**Версія, на якій виконано перевірку** (`git rev-parse --short HEAD`; повний SHA друкує `make version`): `95477d3`.
+Версія /version: `a9f85e1`.
+
+Автоматично на тій самій версії:
+- `make check` → **96 passed** (без Docker);
+- `npm run test:db` → **23 passed** (окрема база);
+- `npm run audit:repro` → 3/3 `REPRODUCED`;
+- `npm run db:check-migrations` → `No difference detected`.
