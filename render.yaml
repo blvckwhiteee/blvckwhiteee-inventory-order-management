@@ -11,8 +11,8 @@ services:
     dockerContext: .
     # Deploys are triggered only by .github/workflows/cd.yml after a green CI run.
     autoDeploy: false
-    # Zero-downtime switch: the new instance gets traffic only after /health returns 200.
-    healthCheckPath: /health
+    # Zero-downtime switch: the new instance gets traffic only after /ready returns 200.
+    healthCheckPath: /ready
     envVars:
       # The database URL lives only in Render; GitHub (and the CI runner) never sees it.
       - key: DATABASE_URL

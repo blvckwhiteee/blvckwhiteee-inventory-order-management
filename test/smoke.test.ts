@@ -27,6 +27,38 @@ describe('Smoke Test', () => {
     await app.close();
   });
 
+  describe('GET /ready', () => {
+    const silentContainer = () => createContainer({ logger: createLogger({ level: 'silent' }) });
+
+    it('returns 200 ready when the storage answers', async () => {
+      const app = buildApp(silentContainer());
+      const response = await app.inject({ method: 'GET', url: '/ready' });
+      await app.close();
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ status: 'ready', traceId: response.headers['x-trace-id'] });
+    });
+
+    it('returns 503 DATABASE_UNAVAILABLE with retry-after while the database is unreachable', async () => {
+      const app = buildApp({
+        ...silentContainer(),
+        checkReadiness: async () => {
+          throw new Error('Connection terminated unexpectedly');
+        },
+      });
+      const response = await app.inject({ method: 'GET', url: '/ready' });
+      await app.close();
+
+      expect(response.statusCode).toBe(503);
+      expect(response.headers['retry-after']).toBe('1');
+      expect(response.json()).toEqual({
+        error: 'DATABASE_UNAVAILABLE',
+        message: 'Database is temporarily unavailable',
+        traceId: response.headers['x-trace-id'],
+      });
+    });
+  });
+
   describe('GET /version', () => {
     const versionOf = async (env: NodeJS.ProcessEnv, gitCommit?: string) => {
       const app = buildApp(createContainer({ logger: createLogger({ level: 'silent' }) }), {

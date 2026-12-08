@@ -1,6 +1,6 @@
 # CD to the public staging on Render (spec-task4.md §4, adr/05). No SSH:
 # the Deploy Hook asks Render to build the Dockerfile from `main`; Render
-# switches traffic only after the new instance passes /health (zero downtime).
+# switches traffic only after the new instance passes /ready (zero downtime).
 name: cd
 
 on:
@@ -51,9 +51,9 @@ jobs:
             version="$(curl --silent --max-time 10 "$STAGING_URL/version" | jq -r '.version // empty' || true)"
             echo "staging /version: ${version:-<no response>} (expected $DEPLOY_SHA)"
             if [ "$version" = "$DEPLOY_SHA" ]; then
-              curl --fail --silent --show-error "$STAGING_URL/health"
+              curl --fail --silent --show-error "$STAGING_URL/ready"
               echo
-              echo "Staging serves $DEPLOY_SHA and /health is OK"
+              echo "Staging serves $DEPLOY_SHA and /ready is OK"
               exit 0
             fi
             sleep 15

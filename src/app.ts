@@ -149,6 +149,11 @@ export const buildApp = (container: Container, { version = DEFAULT_VERSION }: Ap
     ...(getCorrelationId() && { correlationId: getCorrelationId() }),
   }));
 
+  app.get('/ready', async () => {
+    await container.checkReadiness();
+    return { status: 'ready', traceId: getTraceId() };
+  });
+
   app.register(inventoryRoutes(container.inventoryService));
   app.register(ordersRoutes(container.ordersService));
 
