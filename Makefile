@@ -1,8 +1,17 @@
-.PHONY: check version db start start-memory verify test mutation mutation-api
+.PHONY: check ci image version db start start-memory verify test mutation mutation-api
+
+GIT_SHA := $(shell git rev-parse HEAD)
 
 # format, lint, build, unit/API tests (no database needed)
 check:
 	npm run check
+
+ci:
+	npm ci
+	npm run check
+
+image:
+	docker build --build-arg GIT_SHA=$(GIT_SHA) -t inventory-api:$(GIT_SHA) .
 
 version:
 	@echo "Git SHA (App Version): $$(git rev-parse HEAD)"
