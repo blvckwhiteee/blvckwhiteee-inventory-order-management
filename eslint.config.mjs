@@ -13,4 +13,16 @@ export default tseslint.config(
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    files: ['load/**/*.js'],
+    languageOptions: {
+      globals: { __ENV: 'readonly', __VU: 'readonly', __ITER: 'readonly', open: 'readonly' },
+    },
+  },
+  {
+    files: ['scripts/load.mjs'],
+    languageOptions: {
+      globals: { fetch: 'readonly', URL: 'readonly' },
+    },
+  },
 );

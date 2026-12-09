@@ -1,4 +1,4 @@
-.PHONY: check ci image version db start start-memory verify test mutation mutation-api
+.PHONY: check ci image load version db start start-memory verify test mutation mutation-api
 
 GIT_SHA := $(shell git rev-parse HEAD)
 
@@ -12,6 +12,11 @@ ci:
 
 image:
 	docker build --build-arg GIT_SHA=$(GIT_SHA) -t inventory-api:$(GIT_SHA) .
+
+load: image
+	docker compose up -d
+	npm run db:seed:load
+	node scripts/load.mjs
 
 version:
 	@echo "Git SHA (App Version): $$(git rev-parse HEAD)"
