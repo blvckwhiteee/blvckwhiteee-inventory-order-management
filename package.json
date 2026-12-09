@@ -3,9 +3,12 @@
   "version": "1.0.0",
   "description": "Inventory & Order Management API",
   "main": "dist/src/index.js",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "postinstall": "prisma generate",
-    "build": "prisma generate && tsc -p tsconfig.json",
+    "build": "npm run build -w @iom/inventory && prisma generate && tsc -p tsconfig.json",
     "start": "node --env-file=.env dist/src/index.js",
     "start:memory": "node dist/src/index.js --storage=memory",
     "lint": "eslint .",
@@ -13,7 +16,7 @@
     "lint:commits": "commitlint --from origin/main --to HEAD --verbose",
     "format": "prettier --write . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
     "format:check": "prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
-    "test": "vitest run --dir test",
+    "test": "vitest run --dir test && npm run test -w @iom/inventory",
     "test:coverage": "vitest run --dir test/unit --coverage.enabled --coverage.provider=v8 --coverage.include=src/modules/orders/orders.service.ts --coverage.reporter=text-summary --coverage.thresholds.100",
     "test:coverage:all": "vitest run --config vitest.coverage.config.mts",
     "test:db": "vitest run --config vitest.db.config.mts",
@@ -58,6 +61,7 @@
     "vitest": "^5.1.1"
   },
   "dependencies": {
+    "@iom/inventory": "1.0.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "fastify": "^5.12.8",
