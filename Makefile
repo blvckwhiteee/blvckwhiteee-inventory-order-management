@@ -1,4 +1,4 @@
-.PHONY: check ci image load version db start start-memory verify test mutation mutation-api
+.PHONY: check ci image load profile version db start start-memory verify test mutation mutation-api
 
 GIT_SHA := $(shell git rev-parse HEAD)
 
@@ -53,3 +53,8 @@ mutation:
 # Second mutation run: inventory.service.ts + db-error-mapper.ts on the API tests (reports/mutation-api)
 mutation-api:
 	npm run test:mutation:api
+
+profile: image
+	docker compose up -d
+	npm run db:seed:load
+	node scripts/profile.mjs

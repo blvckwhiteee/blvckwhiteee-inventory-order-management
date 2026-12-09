@@ -39,11 +39,18 @@ const arrival = (rps, duration, startTime, exec, tags) => ({
 
 const measuredShares = PROFILE === 'hot' ? { hot_sku: 1 } : MIXED_SHARES;
 
-const scenarios = {
-  warmup: arrival(RATE, WARMUP, '0s', PROFILE === 'hot' ? 'hotSku' : 'mixed', {
-    phase: 'warmup',
-  }),
+const durationSeconds = (value) => {
+  const match = /^(\d+)(ms|s|m)$/.exec(value);
+  const amount = Number(match[1]);
+  return match[2] === 'm' ? amount * 60 : match[2] === 's' ? amount : amount / 1000;
 };
+
+const scenarios = {};
+if (durationSeconds(WARMUP) > 0) {
+  scenarios.warmup = arrival(RATE, WARMUP, '0s', PROFILE === 'hot' ? 'hotSku' : 'mixed', {
+    phase: 'warmup',
+  });
+}
 for (const [name, share] of Object.entries(measuredShares)) {
   scenarios[name] = arrival(RATE * share, DURATION, WARMUP, EXEC[name], { phase: 'measure' });
 }
@@ -133,12 +140,6 @@ export function mixed() {
   return catalog();
 }
 
-const durationSeconds = (value) => {
-  const match = /^(\d+)(ms|s|m)$/.exec(value);
-  const amount = Number(match[1]);
-  return match[2] === 'm' ? amount * 60 : match[2] === 's' ? amount : amount / 1000;
-};
-
 const summarize = (data, selector) => {
   const duration = data.metrics[`http_req_duration{${selector}}`];
   const failed = data.metrics[`http_req_failed{${selector}}`];
@@ -151,6 +152,7 @@ const summarize = (data, selector) => {
     rps: requests.values.count / durationSeconds(DURATION),
     errorRate: failed ? failed.values.rate : 0,
     dropped: data.metrics[`dropped_iterations{${selector}}`]?.values.count ?? 0,
+    avg: duration.values.avg,
     p50: duration.values.med,
     p90: duration.values['p(90)'],
     p95: duration.values['p(95)'],
