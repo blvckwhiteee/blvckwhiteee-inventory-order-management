@@ -1,10 +1,8 @@
 .PHONY: check version db start start-memory verify test mutation mutation-api
 
-# lint, build, unit/API tests (no database needed)
+# format, lint, build, unit/API tests (no database needed)
 check:
-	npm run lint
-	npm run build
-	npm run test
+	npm run check
 
 version:
 	@echo "Git SHA (App Version): $$(git rev-parse HEAD)"

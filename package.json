@@ -11,8 +11,8 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "lint:commits": "commitlint --from origin/main --to HEAD --verbose",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format": "prettier --write . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
+    "format:check": "prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
     "test": "vitest run --dir test",
     "test:coverage": "vitest run --dir test/unit --coverage.enabled --coverage.provider=v8 --coverage.include=src/modules/orders/orders.service.ts --coverage.reporter=text-summary --coverage.thresholds.100",
     "test:coverage:all": "vitest run --config vitest.coverage.config.mts",
@@ -21,7 +21,7 @@
     "test:e2e": "npm run build && vitest run --config vitest.e2e.config.mts",
     "test:mutation": "stryker run",
     "test:mutation:api": "stryker run stryker.api.config.mjs",
-    "check": "npm run lint && npm run build && npm run test",
+    "check": "npm run format:check && npm run lint && npm run build && npm run test",
     "prepare": "husky",
     "db:migrate:schema": "prisma migrate deploy",
     "db:migrate": "npm run db:migrate:schema",
@@ -36,7 +36,8 @@
     "*.ts": [
       "eslint --fix",
       "prettier --write"
-    ]
+    ],
+    "*.{md,yml,yaml,json,mjs,mts}": "prettier --write"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
