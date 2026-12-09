@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  CATALOG_PAGE_LIMIT,
   InventoryError,
   createInventoryService,
   type AccessPolicy,
+  type CatalogPageRequest,
   type CreateInventoryItemInput,
   type InventoryItem,
   type InventoryLogger,
@@ -15,11 +17,16 @@ import {
 class FakeRepository implements InventoryRepository {
   readonly items = new Map<string, InventoryItem>();
   readonly calls: string[] = [];
+  readonly pageRequests: CatalogPageRequest[] = [];
 
   constructor(private readonly transactions: FakeTransactions) {}
 
-  async findAll(): Promise<InventoryItem[]> {
-    return [...this.items.values()].sort((a, b) => a.sku.localeCompare(b.sku));
+  async findPage(request: CatalogPageRequest): Promise<InventoryItem[]> {
+    this.pageRequests.push(request);
+    return [...this.items.values()]
+      .sort((a, b) => a.sku.localeCompare(b.sku))
+      .filter((item) => request.after === undefined || item.sku > request.after)
+      .slice(0, request.limit);
   }
 
   async findBySku(sku: string): Promise<InventoryItem | null> {
@@ -111,8 +118,80 @@ describe('@iom/inventory InventoryService on fake ports', () => {
     );
   });
 
-  it('lists the catalog from the repository', async () => {
-    expect((await service.list()).map((item) => item.id)).toEqual(['a', 'b']);
+  describe('listCatalog', () => {
+    const seedCatalog = (count: number) => {
+      repository.items.clear();
+      for (let n = 1; n <= count; n += 1) {
+        const sku = `SKU-${String(n).padStart(4, '0')}`;
+        seed({ id: `id-${n}`, sku, name: sku, stockQuantity: n });
+      }
+    };
+
+    it('returns the first page of 50 items by sku and a cursor by default', async () => {
+      seedCatalog(120);
+
+      const page = await service.listCatalog();
+
+      expect(page.items).toHaveLength(CATALOG_PAGE_LIMIT.default);
+      expect(page.items[0].sku).toBe('SKU-0001');
+      expect(page.nextCursor).toBe('SKU-0050');
+      expect(repository.pageRequests).toEqual([{ after: undefined, limit: 51 }]);
+    });
+
+    it('never asks the repository for more than 100 + 1 rows', async () => {
+      seedCatalog(250);
+
+      const page = await service.listCatalog({ limit: 10_000 });
+
+      expect(page.items).toHaveLength(CATALOG_PAGE_LIMIT.max);
+      expect(repository.pageRequests).toEqual([{ after: undefined, limit: 101 }]);
+    });
+
+    it('raises a limit below 1 to one item and drops fractions', async () => {
+      seedCatalog(5);
+
+      expect((await service.listCatalog({ limit: 0 })).items).toHaveLength(1);
+      expect((await service.listCatalog({ limit: 2.9 })).items).toHaveLength(2);
+    });
+
+    it('continues after the cursor and returns null on the last page', async () => {
+      seedCatalog(5);
+
+      const page = await service.listCatalog({ limit: 3, after: 'SKU-0003' });
+
+      expect(page).toEqual({
+        items: [
+          { id: 'id-4', sku: 'SKU-0004', name: 'SKU-0004', stockQuantity: 4 },
+          { id: 'id-5', sku: 'SKU-0005', name: 'SKU-0005', stockQuantity: 5 },
+        ],
+        nextCursor: null,
+      });
+    });
+
+    it('returns null when the page is exactly full and nothing follows', async () => {
+      seedCatalog(4);
+
+      expect((await service.listCatalog({ limit: 4 })).nextCursor).toBeNull();
+    });
+
+    it('walks the whole catalog page by page, every item exactly once', async () => {
+      seedCatalog(237);
+      const seen: string[] = [];
+      let after: string | undefined;
+
+      for (let pages = 0; pages < 10; pages += 1) {
+        const page = await service.listCatalog({ limit: 100, after });
+        seen.push(...page.items.map((item) => item.sku));
+        if (page.nextCursor === null) {
+          break;
+        }
+        after = page.nextCursor;
+      }
+
+      expect(seen).toHaveLength(237);
+      expect(new Set(seen).size).toBe(237);
+      expect(repository.pageRequests).toHaveLength(3);
+    });
   });
 
   describe('create', () => {

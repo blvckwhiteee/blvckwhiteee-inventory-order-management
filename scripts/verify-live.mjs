@@ -36,7 +36,8 @@ const call = async (method, path, { userId, body, headers = {}, rawBody } = {}) 
 };
 
 const stockOf = async (id) =>
-  (await call('GET', '/inventory')).json.find((item) => item.id === id).stockQuantity;
+  (await call('GET', '/inventory?limit=100')).json.items.find((item) => item.id === id)
+    .stockQuantity;
 
 const results = [];
 const check = (name, ok, detail) => {
@@ -49,7 +50,11 @@ const main = async () => {
   check('GET /version -> 200', version.status === 200, `version ${version.json?.version}`);
 
   const catalog = await call('GET', '/inventory');
-  check('GET /inventory -> 200', catalog.status === 200, `${catalog.json.length} items`);
+  check(
+    'GET /inventory -> 200',
+    catalog.status === 200,
+    `${catalog.json.items.length} items, nextCursor ${catalog.json.nextCursor}`,
+  );
 
   const restock = await call('POST', `/inventory/${BOLT}/restock`, {
     userId: STAFF,

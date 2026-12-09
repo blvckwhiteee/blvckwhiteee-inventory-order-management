@@ -1,7 +1,8 @@
 export { INVENTORY_ERROR_CODES, InventoryError, type InventoryErrorCode } from './errors';
-export { InventoryService, createInventoryService } from './inventory.service';
+export { CATALOG_PAGE_LIMIT, InventoryService, createInventoryService } from './inventory.service';
 export type {
   AccessPolicy,
+  CatalogPageRequest,
   InventoryDependencies,
   InventoryLogger,
   InventoryRepository,
@@ -11,6 +12,8 @@ export type {
 } from './ports';
 export { assertUniqueInventoryIds } from './stock-reservation';
 export type {
+  CatalogPage,
+  CatalogQuery,
   CreateInventoryItemInput,
   IInventoryService,
   InventoryItem,

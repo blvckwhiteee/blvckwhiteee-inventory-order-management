@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { InMemoryStore } from '../../db/memory-store';
 import type { AppLogger } from '../../utils/logger';
 import type {
+  CatalogPageRequest,
   CreateInventoryItemInput,
   InventoryItem,
   InventoryRepository,
@@ -14,11 +15,13 @@ export class InMemoryInventoryRepository implements InventoryRepository {
     private readonly logger: AppLogger,
   ) {}
 
-  async findAll(): Promise<InventoryItem[]> {
+  async findPage({ after, limit }: CatalogPageRequest): Promise<InventoryItem[]> {
     const items = [...this.store.inventory.values()]
       .sort((a, b) => a.sku.localeCompare(b.sku))
+      .filter((item) => after === undefined || item.sku.localeCompare(after) > 0)
+      .slice(0, limit)
       .map((item) => ({ ...item }));
-    this.logger.debug({ count: items.length }, 'inventory.findAll');
+    this.logger.debug({ count: items.length, limit, after: after ?? null }, 'inventory.findPage');
     return items;
   }
 

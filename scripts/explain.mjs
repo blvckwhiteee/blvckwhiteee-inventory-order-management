@@ -11,6 +11,7 @@ if (existsSync('.env')) {
 const REPEATS = Number(process.env.EXPLAIN_REPEATS ?? 5);
 const FIXTURES = resolve('reports', 'load', 'fixtures.json');
 
+const CATALOG_PAGE_ROWS = 51;
 const ORDER_COLUMNS = `id, "userId", "idempotencyKey", "requestHash", status::text, "createdAt"`;
 const INVENTORY_COLUMNS = `id, sku, name, "stockQuantity"`;
 
@@ -102,13 +103,24 @@ const buildQueries = async (client, fixtures) => {
     )
   ).rows.map((row) => row.id);
   const orderItems = fixtures.inventory.slice(0, 3).map((id) => [id, 1]);
+  const middleSku = (
+    await client.query(`SELECT sku FROM "Inventory" ORDER BY sku OFFSET $1 LIMIT 1`, [
+      Math.floor(fixtures.inventory.length / 2),
+    ])
+  ).rows[0].sku;
 
   return [
     {
-      name: 'catalog',
+      name: 'catalog: first page',
       route: 'GET /inventory',
-      sql: `SELECT ${INVENTORY_COLUMNS} FROM "Inventory" ORDER BY sku ASC`,
-      params: [],
+      sql: `SELECT ${INVENTORY_COLUMNS} FROM "Inventory" ORDER BY sku ASC LIMIT $1`,
+      params: [CATALOG_PAGE_ROWS],
+    },
+    {
+      name: 'catalog: page after a cursor',
+      route: 'GET /inventory?after=',
+      sql: `SELECT ${INVENTORY_COLUMNS} FROM "Inventory" WHERE sku > $1 ORDER BY sku ASC LIMIT $2`,
+      params: [middleSku, CATALOG_PAGE_ROWS],
     },
     {
       name: 'my orders',

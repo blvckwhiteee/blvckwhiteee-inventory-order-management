@@ -8,11 +8,18 @@ import type {
 } from './ports';
 import { assertUniqueInventoryIds } from './stock-reservation';
 import type {
+  CatalogPage,
+  CatalogQuery,
   CreateInventoryItemInput,
   IInventoryService,
   InventoryItem,
   StockReservation,
 } from './types';
+
+export const CATALOG_PAGE_LIMIT = { default: 50, max: 100 } as const;
+
+const pageSize = (limit: number): number =>
+  Math.min(Math.max(Math.trunc(limit), 1), CATALOG_PAGE_LIMIT.max);
 
 export class InventoryService implements IInventoryService {
   constructor(
@@ -22,8 +29,15 @@ export class InventoryService implements IInventoryService {
     private readonly logger: InventoryLogger,
   ) {}
 
-  list(): Promise<InventoryItem[]> {
-    return this.repository.findAll();
+  async listCatalog({
+    limit = CATALOG_PAGE_LIMIT.default,
+    after,
+  }: CatalogQuery = {}): Promise<CatalogPage> {
+    const size = pageSize(limit);
+    const rows = await this.repository.findPage({ after, limit: size + 1 });
+    const items = rows.slice(0, size);
+    const nextCursor = rows.length > size ? items[items.length - 1].sku : null;
+    return { items, nextCursor };
   }
 
   async create(input: CreateInventoryItemInput): Promise<InventoryItem> {

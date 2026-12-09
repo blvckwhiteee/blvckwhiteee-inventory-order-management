@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import type { PrismaUnitOfWork } from '../../db/prisma-unit-of-work';
 import type { AppLogger } from '../../utils/logger';
 import type {
+  CatalogPageRequest,
   CreateInventoryItemInput,
   InventoryItem,
   InventoryRepository,
@@ -14,9 +15,13 @@ export class PrismaInventoryRepository implements InventoryRepository {
     private readonly logger: AppLogger,
   ) {}
 
-  async findAll(): Promise<InventoryItem[]> {
-    const items = await this.unitOfWork.client.inventory.findMany({ orderBy: { sku: 'asc' } });
-    this.logger.debug({ count: items.length }, 'inventory.findAll');
+  async findPage({ after, limit }: CatalogPageRequest): Promise<InventoryItem[]> {
+    const items = await this.unitOfWork.client.inventory.findMany({
+      where: after === undefined ? undefined : { sku: { gt: after } },
+      orderBy: { sku: 'asc' },
+      take: limit,
+    });
+    this.logger.debug({ count: items.length, limit, after: after ?? null }, 'inventory.findPage');
     return items;
   }
 

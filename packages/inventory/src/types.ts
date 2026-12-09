@@ -11,6 +11,16 @@ export interface CreateInventoryItemInput {
   stockQuantity: number;
 }
 
+export interface CatalogQuery {
+  limit?: number;
+  after?: string;
+}
+
+export interface CatalogPage {
+  items: InventoryItem[];
+  nextCursor: string | null;
+}
+
 export interface StockReservation {
   inventoryId: string;
   quantity: number;

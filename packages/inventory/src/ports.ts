@@ -1,7 +1,12 @@
 import type { CreateInventoryItemInput, InventoryItem, StockReservation } from './types';
 
+export interface CatalogPageRequest {
+  after?: string;
+  limit: number;
+}
+
 export interface InventoryRepository {
-  findAll(): Promise<InventoryItem[]>;
+  findPage(request: CatalogPageRequest): Promise<InventoryItem[]>;
   findBySku(sku: string): Promise<InventoryItem | null>;
   findByIds(ids: string[]): Promise<InventoryItem[]>;
   create(input: CreateInventoryItemInput): Promise<InventoryItem>;
