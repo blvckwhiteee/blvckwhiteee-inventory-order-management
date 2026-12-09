@@ -3,12 +3,12 @@ import type { PrismaUnitOfWork } from '../../db/prisma-unit-of-work';
 import type { AppLogger } from '../../utils/logger';
 import type {
   CreateInventoryItemInput,
-  IInventoryRepository,
   InventoryItem,
+  InventoryRepository,
   StockReservation,
-} from './inventory.types';
+} from '@iom/inventory';
 
-export class PrismaInventoryRepository implements IInventoryRepository {
+export class PrismaInventoryRepository implements InventoryRepository {
   constructor(
     private readonly unitOfWork: PrismaUnitOfWork,
     private readonly logger: AppLogger,

@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 import type { ITransactionManager } from '../../db/transaction';
-import { assertUniqueInventoryIds } from '../inventory/stock-reservation';
-import type { IInventoryService, StockReservation } from '../inventory/inventory.types';
+import {
+  assertUniqueInventoryIds,
+  type IInventoryService,
+  type StockReservation,
+} from '@iom/inventory';
 import { AppError } from '../../utils/AppError';
 import { requireUserId } from '../../utils/context';
 import type { AppLogger } from '../../utils/logger';

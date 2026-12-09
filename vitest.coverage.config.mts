@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config';
+import { workspaceAlias } from './vitest.shared.mts';
 
 /**
  * Branch/line coverage of the critical logic with unit + In-Memory API tests
@@ -7,12 +8,18 @@ import { defineConfig } from 'vitest/config';
  * PostgreSQL and are covered by the integration tests (see spec-task3.md).
  */
 export default defineConfig({
+  resolve: { alias: workspaceAlias },
   test: {
     dir: 'test',
     coverage: {
       enabled: true,
       provider: 'v8',
-      include: ['src/modules/**/*.ts', 'src/db/**/*.ts', 'src/app.ts'],
+      include: [
+        'src/modules/**/*.ts',
+        'src/db/**/*.ts',
+        'src/app.ts',
+        'packages/inventory/src/**/*.ts',
+      ],
       exclude: [
         'src/db/seed.ts',
         'src/db/demo-data.ts',

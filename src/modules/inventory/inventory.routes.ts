@@ -1,6 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { InventoryService } from './inventory.service';
-import type { CreateInventoryItemInput } from './inventory.types';
+import type { CreateInventoryItemInput, InventoryService } from '@iom/inventory';
 
 const inventoryItemSchema = {
   type: 'object',

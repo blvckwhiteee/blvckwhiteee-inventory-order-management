@@ -1,6 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Prisma } from '@prisma/client';
-import { AppError } from '../utils/AppError';
 import type { AppLogger } from '../utils/logger';
 import { elapsedMs, type DbClient } from './prisma';
 import { isRetryableTransactionError } from './prisma-errors';
@@ -10,7 +9,7 @@ import type { ITransactionManager } from './transaction';
 type TransactionClient = Parameters<Parameters<DbClient['$transaction']>[0]>[0];
 
 const errorCode = (error: unknown): string => {
-  if (error instanceof AppError || error instanceof Prisma.PrismaClientKnownRequestError) {
+  if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
     return error.code;
   }
   return error instanceof Error ? error.name : 'UNKNOWN';

@@ -7,7 +7,7 @@
 export default {
   testRunner: 'vitest',
   vitest: { configFile: 'vitest.api.config.mts' },
-  mutate: ['src/modules/inventory/inventory.service.ts', 'src/db/db-error-mapper.ts'],
+  mutate: ['packages/inventory/src/inventory.service.ts', 'src/db/db-error-mapper.ts'],
   coverageAnalysis: 'perTest',
   reporters: ['clear-text', 'progress', 'html', 'json'],
   htmlReporter: { fileName: 'reports/mutation-api/mutation.html' },

@@ -265,7 +265,10 @@ describe('Orders API (in-memory)', () => {
       });
 
       expect(response.statusCode).toBe(400);
-      expect(response.json()).toMatchObject({ error: 'VALIDATION_ERROR' });
+      expect(response.json()).toMatchObject({
+        error: 'VALIDATION_ERROR',
+        message: 'Each inventoryId may appear only once',
+      });
     });
 
     it.each([

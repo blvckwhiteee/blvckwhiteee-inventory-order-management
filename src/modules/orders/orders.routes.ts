@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { StockReservation } from '../inventory/inventory.types';
+import type { StockReservation } from '@iom/inventory';
 import type { OrdersService } from './orders.service';
 
 const userHeadersSchema = {

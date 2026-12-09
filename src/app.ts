@@ -1,6 +1,7 @@
 import Fastify, { LogController, type FastifyError } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import type { Container } from './container';
+import { toAppError } from './modules/inventory/inventory-errors';
 import { inventoryRoutes } from './modules/inventory/inventory.routes';
 import { ordersRoutes } from './modules/orders/orders.routes';
 import { contextStorage, getCorrelationId, getTraceId } from './utils/context';
@@ -75,8 +76,9 @@ export const buildApp = (container: Container, { version = DEFAULT_VERSION }: Ap
     done();
   });
 
-  app.setErrorHandler((error, request, reply) => {
+  app.setErrorHandler((thrown, request, reply) => {
     const traceId = getTraceId();
+    const error = toAppError(thrown);
 
     if (error instanceof AppError) {
       request.log.warn({ err: error }, 'business logic error');

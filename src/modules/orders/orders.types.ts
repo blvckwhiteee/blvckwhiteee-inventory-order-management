@@ -1,4 +1,4 @@
-import type { StockReservation } from '../inventory/inventory.types';
+import type { StockReservation } from '@iom/inventory';
 
 export type OrderStatus = 'CREATED' | 'CANCELLED';
 

@@ -3,12 +3,12 @@ import type { InMemoryStore } from '../../db/memory-store';
 import type { AppLogger } from '../../utils/logger';
 import type {
   CreateInventoryItemInput,
-  IInventoryRepository,
   InventoryItem,
+  InventoryRepository,
   StockReservation,
-} from './inventory.types';
+} from '@iom/inventory';
 
-export class InMemoryInventoryRepository implements IInventoryRepository {
+export class InMemoryInventoryRepository implements InventoryRepository {
   constructor(
     private readonly store: InMemoryStore,
     private readonly logger: AppLogger,

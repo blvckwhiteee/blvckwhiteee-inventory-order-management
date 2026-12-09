@@ -1,3 +1,8 @@
+import {
+  createInventoryService,
+  type InventoryRepository,
+  type InventoryService,
+} from '@iom/inventory';
 import { InMemoryStore } from './db/memory-store';
 import { InMemoryTransactionManager } from './db/memory-transaction-manager';
 import type { DbClient } from './db/prisma';
@@ -5,8 +10,6 @@ import { PrismaUnitOfWork } from './db/prisma-unit-of-work';
 import type { ITransactionManager } from './db/transaction';
 import { InMemoryInventoryRepository } from './modules/inventory/inventory.memory-repository';
 import { PrismaInventoryRepository } from './modules/inventory/inventory.prisma-repository';
-import { InventoryService } from './modules/inventory/inventory.service';
-import type { IInventoryRepository } from './modules/inventory/inventory.types';
 import { InMemoryOrdersRepository } from './modules/orders/orders.memory-repository';
 import { PrismaOrdersRepository } from './modules/orders/orders.prisma-repository';
 import { OrdersService } from './modules/orders/orders.service';
@@ -32,7 +35,7 @@ export interface ContainerOptions {
 
 interface Persistence {
   transactions: ITransactionManager;
-  inventoryRepository: IInventoryRepository;
+  inventoryRepository: InventoryRepository;
   ordersRepository: IOrdersRepository;
   usersRepository: IUsersRepository;
 }
@@ -68,12 +71,12 @@ export const createContainer = ({
     createPersistence(logger, prisma, store);
 
   const usersService = new UsersService(usersRepository, logger);
-  const inventoryService = new InventoryService(
-    inventoryRepository,
+  const inventoryService = createInventoryService({
+    repository: inventoryRepository,
     transactions,
-    usersService,
+    access: usersService,
     logger,
-  );
+  });
   const ordersService = new OrdersService(ordersRepository, inventoryService, transactions, logger);
 
   const checkReadiness = prisma
