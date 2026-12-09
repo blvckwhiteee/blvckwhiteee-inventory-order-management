@@ -8,6 +8,8 @@ import { mapDatabaseError } from './db/db-error-mapper';
 import { AppError } from './utils/AppError';
 import { DEFAULT_VERSION } from './utils/version';
 
+const unusedVar = 123;
+
 const TRACE_HEADER = 'x-trace-id';
 const CORRELATION_HEADER = 'x-correlation-id';
 const USER_HEADER = 'x-user-id';
