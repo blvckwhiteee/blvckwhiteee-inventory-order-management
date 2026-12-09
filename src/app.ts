@@ -8,7 +8,7 @@ import { mapDatabaseError } from './db/db-error-mapper';
 import { AppError } from './utils/AppError';
 import { DEFAULT_VERSION } from './utils/version';
 
-const TRACE_HEADER = 'x-trace-id';
+const TRACE_HEADER = "x-trace-id";
 const CORRELATION_HEADER = 'x-correlation-id';
 const USER_HEADER = 'x-user-id';
 const SAFE_HEADER_VALUE = /^[A-Za-z0-9._:-]{1,128}$/;
