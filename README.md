@@ -19,6 +19,7 @@
   - [06: Міграції без простою](./adr/06-zero-downtime-migrations.md)
   - [07: Модуль Inventory — бібліотека `packages/inventory`](./adr/07-inventory-library-boundary.md)
   - [08: Порти й конструкторний DI для `@iom/inventory`](./adr/08-inventory-ports-and-di.md)
+  - [09: Каталог сторінками з курсором за `sku`](./adr/09-catalog-keyset-pagination.md)
 - [Власний DoD та стандарти](./standards/)
 
 ## CI/CD, Docker і міграції
