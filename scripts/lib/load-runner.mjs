@@ -163,4 +163,4 @@ export const runK6 = ({ network, runDir, profile, rate, duration, warmup, name }
   return JSON.parse(readFileSync(join(runDir, name), 'utf8'));
 };
 
-export const ms = (value) => value.toFixed(1);
+export const ms = (value) => (value === null || value === undefined ? 'n/a' : value.toFixed(1));

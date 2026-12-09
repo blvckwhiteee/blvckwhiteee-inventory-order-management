@@ -24,7 +24,11 @@ const DURATION = env.LOAD_DURATION ?? '2m';
 const WARMUP = env.LOAD_WARMUP ?? '30s';
 const log = logger('load');
 
-const median = (values) => {
+const median = (all) => {
+  const values = all.filter((value) => value !== null);
+  if (values.length === 0) {
+    return null;
+  }
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
@@ -37,16 +41,22 @@ const aggregate = (summaries) => {
     if (runs.length === 0) {
       return null;
     }
-    const p95 = runs.map((r) => r.p95);
+    const p95 = runs.map((r) => r.p95).filter((value) => value !== null);
+    const total = (pickValue) => runs.reduce((sum, r) => sum + pickValue(r), 0);
     return {
-      requests: runs.reduce((sum, r) => sum + r.requests, 0),
+      requests: total((r) => r.requests),
+      ok: total((r) => r.outcomes.ok),
+      serverErrors: total((r) => r.outcomes.server_error),
+      clientErrors: total((r) => r.outcomes.client_error),
+      noResponse: total((r) => r.outcomes.no_response),
       rps: median(runs.map((r) => r.rps)),
+      okRps: median(runs.map((r) => r.okRps)),
       errorRate: Math.max(...runs.map((r) => r.errorRate)),
       dropped: runs.reduce((sum, r) => sum + r.dropped, 0),
       p50: median(runs.map((r) => r.p50)),
       p95: median(p95),
-      p95Min: Math.min(...p95),
-      p95Max: Math.max(...p95),
+      p95Min: p95.length ? Math.min(...p95) : null,
+      p95Max: p95.length ? Math.max(...p95) : null,
       p99: median(runs.map((r) => r.p99)),
     };
   };
@@ -66,17 +76,17 @@ const toMarkdown = (meta, results) => {
     `- version (/version): \`${meta.version}\`${meta.dirty ? ' (working tree dirty)' : ''}`,
     `- API: \`${meta.image}\`, --cpus=${CPUS}, --memory=${MEMORY}, LOG_LEVEL=info`,
     `- k6 \`${K6_IMAGE}\`, constant-arrival-rate, warmup ${WARMUP}, measured ${DURATION}, repeats ${REPEATS}`,
-    '- p50/p95/p99: median of repeats; p95 range: min-max of repeats; errors: worst repeat; dropped: iterations k6 could not start (saturation), sum of repeats',
+    '- latency (p50/p95/p99) is over successful responses only, median of repeats; p95 range: min-max of repeats; OK RPS: successful responses per second, median; outcomes and dropped iterations (k6 could not start them: saturation) are summed over repeats; no response: the request got no HTTP response (k6 60 s timeout or still in flight when the run ended)',
     '',
-    '| Profile | Target RPS | Scenario | Requests | RPS | p50 ms | p95 ms | p95 range ms | p99 ms | Errors | Dropped |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| Profile | Target RPS | Scenario | Requests | RPS | OK RPS | OK | 5xx | 4xx | No response | Dropped | p50 ms | p95 ms | p95 range ms | p99 ms |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ];
   for (const result of results) {
     const rows = [['all', result.overall], ...Object.entries(result.scenarios)];
     for (const [name, r] of rows) {
       if (r) {
         lines.push(
-          `| ${result.profile} | ${result.rate} | ${name} | ${r.requests} | ${r.rps.toFixed(1)} | ${ms(r.p50)} | ${ms(r.p95)} | ${ms(r.p95Min)}-${ms(r.p95Max)} | ${ms(r.p99)} | ${(r.errorRate * 100).toFixed(2)}% | ${r.dropped} |`,
+          `| ${result.profile} | ${result.rate} | ${name} | ${r.requests} | ${r.rps.toFixed(1)} | ${r.okRps.toFixed(1)} | ${r.ok} | ${r.serverErrors} | ${r.clientErrors} | ${r.noResponse} | ${r.dropped} | ${ms(r.p50)} | ${ms(r.p95)} | ${ms(r.p95Min)}-${ms(r.p95Max)} | ${ms(r.p99)} |`,
         );
       }
     }

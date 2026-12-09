@@ -1,6 +1,7 @@
 import http from 'k6/http';
 import { check } from 'k6';
 import { SharedArray } from 'k6/data';
+import { Counter } from 'k6/metrics';
 
 const FIXTURES = '/data/fixtures.json';
 const BASE_URL = __ENV.BASE_URL;
@@ -55,12 +56,26 @@ for (const [name, share] of Object.entries(measuredShares)) {
   scenarios[name] = arrival(RATE * share, DURATION, WARMUP, EXEC[name], { phase: 'measure' });
 }
 
-const submetrics = ['http_req_duration', 'http_req_failed', 'http_reqs', 'dropped_iterations'];
+const OUTCOMES = ['ok', 'client_error', 'server_error', 'no_response'];
+const outcomeCounters = Object.fromEntries(
+  OUTCOMES.map((outcome) => [outcome, new Counter(`outcome_${outcome}`)]),
+);
+
+const selectors = [
+  'phase:measure',
+  ...Object.keys(measuredShares).map((name) => `scenario:${name}`),
+];
+const submetrics = [
+  'http_req_failed',
+  'http_reqs',
+  'dropped_iterations',
+  ...OUTCOMES.map((outcome) => `outcome_${outcome}`),
+];
 const thresholds = {};
-for (const metric of submetrics) {
-  thresholds[`${metric}{phase:measure}`] = [];
-  for (const name of Object.keys(measuredShares)) {
-    thresholds[`${metric}{scenario:${name}}`] = [];
+for (const selector of selectors) {
+  thresholds[`http_req_duration{${selector},expected_response:true}`] = [];
+  for (const metric of submetrics) {
+    thresholds[`${metric}{${selector}}`] = [];
   }
 }
 
@@ -68,13 +83,25 @@ export const options = {
   scenarios,
   thresholds,
   discardResponseBodies: true,
-  summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
+  summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max', 'count'],
 };
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
-const expectStatus = (response, status) =>
+const outcomeOf = (response, status) => {
+  if (response.status === status) {
+    return 'ok';
+  }
+  if (response.status === 0) {
+    return 'no_response';
+  }
+  return response.status >= 500 ? 'server_error' : 'client_error';
+};
+
+const expectStatus = (response, status) => {
+  outcomeCounters[outcomeOf(response, status)].add(1);
   check(response, { [`${response.request.method} status ${status}`]: (r) => r.status === status });
+};
 
 export function catalog() {
   expectStatus(http.get(`${BASE_URL}/inventory`, { tags: { name: 'GET /inventory' } }), 200);
@@ -140,26 +167,38 @@ export function mixed() {
   return catalog();
 }
 
+const countOf = (data, metric, selector) =>
+  data.metrics[`${metric}{${selector}}`]?.values.count ?? 0;
+
 const summarize = (data, selector) => {
-  const duration = data.metrics[`http_req_duration{${selector}}`];
-  const failed = data.metrics[`http_req_failed{${selector}}`];
   const requests = data.metrics[`http_reqs{${selector}}`];
-  if (!duration || !requests) {
+  if (!requests) {
     return null;
   }
+  const duration = data.metrics[`http_req_duration{${selector},expected_response:true}`];
+  const failed = data.metrics[`http_req_failed{${selector}}`];
+  const outcomes = Object.fromEntries(
+    OUTCOMES.map((outcome) => [outcome, countOf(data, `outcome_${outcome}`, selector)]),
+  );
+  const seconds = durationSeconds(DURATION);
+  const ok = duration && duration.values.count > 0 ? duration.values : null;
   return {
     requests: requests.values.count,
-    rps: requests.values.count / durationSeconds(DURATION),
+    rps: requests.values.count / seconds,
+    okRps: outcomes.ok / seconds,
+    outcomes,
     errorRate: failed ? failed.values.rate : 0,
-    dropped: data.metrics[`dropped_iterations{${selector}}`]?.values.count ?? 0,
-    avg: duration.values.avg,
-    p50: duration.values.med,
-    p90: duration.values['p(90)'],
-    p95: duration.values['p(95)'],
-    p99: duration.values['p(99)'],
-    max: duration.values.max,
+    dropped: countOf(data, 'dropped_iterations', selector),
+    avg: ok ? ok.avg : null,
+    p50: ok ? ok.med : null,
+    p90: ok ? ok['p(90)'] : null,
+    p95: ok ? ok['p(95)'] : null,
+    p99: ok ? ok['p(99)'] : null,
+    max: ok ? ok.max : null,
   };
 };
+
+const fixed = (value) => (value === null ? 'n/a' : value.toFixed(1));
 
 export function handleSummary(data) {
   const result = {
@@ -177,8 +216,9 @@ export function handleSummary(data) {
     (sum, scenario) => sum + (scenario ? scenario.dropped : 0),
     0,
   );
+  const o = overall.outcomes;
   return {
     [OUT]: JSON.stringify(result, null, 2),
-    stdout: `${PROFILE} @ ${RATE} rps: ${overall.requests} req, p50 ${overall.p50.toFixed(1)} ms, p95 ${overall.p95.toFixed(1)} ms, p99 ${overall.p99.toFixed(1)} ms, errors ${(overall.errorRate * 100).toFixed(2)}%, dropped ${overall.dropped}\n`,
+    stdout: `${PROFILE} @ ${RATE} rps: ${overall.requests} req, ok ${o.ok}, 5xx ${o.server_error}, 4xx ${o.client_error}, no response ${o.no_response}, dropped ${overall.dropped}; ok latency p50 ${fixed(overall.p50)} ms, p95 ${fixed(overall.p95)} ms, p99 ${fixed(overall.p99)} ms\n`,
   };
 }

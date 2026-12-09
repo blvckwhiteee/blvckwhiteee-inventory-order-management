@@ -103,7 +103,7 @@ const toMarkdown = ({ meta, k6, api, db, statements, cpu, balance }) => {
     `- version (/version): \`${meta.version}\`${meta.dirty ? ' (working tree dirty)' : ''}`,
     `- API: \`${meta.image}\` with \`node --cpu-prof\`, --cpus=${CPUS}, --memory=${MEMORY}, LOG_LEVEL=info`,
     `- load: k6 \`${K6_IMAGE}\`, mixed profile @ ${RATE} rps, warmup run ${WARMUP}, measured ${DURATION}`,
-    `- result: ${k6.overall.requests} req, ${k6.overall.rps.toFixed(1)} rps, avg ${ms(k6.overall.avg)} ms, p50 ${ms(k6.overall.p50)} ms, p95 ${ms(k6.overall.p95)} ms, p99 ${ms(k6.overall.p99)} ms, errors ${percent(k6.overall.errorRate)}, dropped ${k6.overall.dropped}`,
+    `- result: ${k6.overall.requests} req, ${k6.overall.rps.toFixed(1)} rps, avg ${ms(k6.overall.avg)} ms, p50 ${ms(k6.overall.p50)} ms, p95 ${ms(k6.overall.p95)} ms, p99 ${ms(k6.overall.p99)} ms, ok ${k6.overall.outcomes.ok}, 5xx ${k6.overall.outcomes.server_error}, no response ${k6.overall.outcomes.no_response}, dropped ${k6.overall.dropped} (latency over successful responses)`,
     '',
     '## CPU vs waiting (per request, measured phase)',
     '',
@@ -229,7 +229,7 @@ const main = async () => {
     const requests = k6.overall.requests;
     const apiCpuMs = api ? ((api.cpuAvg / 100) * durationSeconds(DURATION) * 1000) / requests : 0;
     const dbMs = dbTotalMs / requests;
-    const latencyMs = k6.overall.avg;
+    const latencyMs = k6.overall.avg ?? 0;
     const balance = {
       latencyMs,
       apiCpuMs,
