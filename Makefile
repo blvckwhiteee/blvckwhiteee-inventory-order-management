@@ -1,4 +1,4 @@
-.PHONY: check ci image load profile version db start start-memory verify test mutation mutation-api
+.PHONY: check ci image load profile explain version db start start-memory verify test mutation mutation-api
 
 GIT_SHA := $(shell git rev-parse HEAD)
 
@@ -58,3 +58,8 @@ profile: image
 	docker compose up -d
 	npm run db:seed:load
 	node scripts/profile.mjs
+
+explain:
+	docker compose up -d
+	npm run db:seed:load
+	node scripts/explain.mjs

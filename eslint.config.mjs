@@ -20,7 +20,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/load.mjs', 'scripts/profile.mjs', 'scripts/lib/*.mjs'],
+    files: ['scripts/load.mjs', 'scripts/profile.mjs', 'scripts/explain.mjs', 'scripts/lib/*.mjs'],
     languageOptions: {
       globals: { fetch: 'readonly', URL: 'readonly' },
     },
