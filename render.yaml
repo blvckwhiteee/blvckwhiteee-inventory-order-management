@@ -1,0 +1,30 @@
+# Render Blueprint for the public staging (spec-task4.md §4, adr/05).
+# Declarative infrastructure: no SSH, no manual server setup.
+services:
+  - type: web
+    name: inventory-api-staging
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    # Deploys are triggered only by .github/workflows/cd.yml after a green CI run.
+    autoDeploy: false
+    # Zero-downtime switch: the new instance gets traffic only after /ready returns 200.
+    healthCheckPath: /ready
+    envVars:
+      # The database URL lives only in Render; GitHub (and the CI runner) never sees it.
+      - key: DATABASE_URL
+        fromDatabase:
+          name: inventory-staging-db
+          property: connectionString
+      - key: LOG_LEVEL
+        value: info
+
+databases:
+  - name: inventory-staging-db
+    plan: free
+    region: frankfurt
+    databaseName: inventory_staging
+    user: inventory

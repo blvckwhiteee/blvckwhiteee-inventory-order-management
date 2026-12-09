@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src/**/*", "test/**/*", "test-db/**/*", "test-e2e/**/*"]
+  "include": ["src/**/*", "test/**/*", "test-db/**/*", "test-e2e/**/*", "scripts/**/*.ts"]
 }

@@ -10,7 +10,9 @@
     "start:memory": "node dist/src/index.js --storage=memory",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "format": "prettier --write .",
+    "lint:commits": "commitlint --from origin/main --to HEAD --verbose",
+    "format": "prettier --write . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
+    "format:check": "prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
     "test": "vitest run --dir test",
     "test:coverage": "vitest run --dir test/unit --coverage.enabled --coverage.provider=v8 --coverage.include=src/modules/orders/orders.service.ts --coverage.reporter=text-summary --coverage.thresholds.100",
     "test:coverage:all": "vitest run --config vitest.coverage.config.mts",
@@ -19,9 +21,12 @@
     "test:e2e": "npm run build && vitest run --config vitest.e2e.config.mts",
     "test:mutation": "stryker run",
     "test:mutation:api": "stryker run stryker.api.config.mjs",
-    "check": "npm run lint && npm run build && npm run test",
+    "check": "npm run format:check && npm run lint && npm run build && npm run test",
     "prepare": "husky",
-    "db:migrate": "prisma migrate deploy",
+    "db:migrate:schema": "prisma migrate deploy",
+    "db:migrate": "npm run db:migrate:schema",
+    "db:migrate:data": "node dist/scripts/migrate-data.js",
+    "db:migrate:indexes": "node dist/scripts/migrate-indexes.js",
     "db:seed": "npm run build && prisma db seed",
     "audit:repro": "node scripts/reproduce-audit.mjs",
     "db:check-migrations": "prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code",
@@ -31,9 +36,12 @@
     "*.ts": [
       "eslint --fix",
       "prettier --write"
-    ]
+    ],
+    "*.{md,yml,yaml,json,mjs,mts}": "prettier --write"
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",

@@ -1,4 +1,5 @@
 # Inventory & Order Management API
+
 Бекенд складу й замовлень на Node.js + TypeScript (Fastify, Prisma, PostgreSQL, Vitest).
 
 Користувачі двох типів: працівник складу (`STAFF`) веде каталог і поповнює залишки, а покупець (`CUSTOMER`) оформлює, переглядає й скасовує свої замовлення. Основний сценарій — оформлення замовлення з атомарним списанням усіх позицій в одній транзакції: без overselling навіть при конкурентних запитах і з безпечним повтором через `Idempotency-Key`; скасування повертає товар на склад. Поза межами: автентифікація (її замінює заголовок `x-user-id`), оплата, доставка, пагінація.
@@ -6,13 +7,29 @@
 - [Захист роботи - Завдання 1 (DEFENSE)](./DEFENSE.md)
 - [Захист роботи - Завдання 2 (DEFENSE-task2)](./DEFENSE-task2.md)
 - [Захист роботи - Завдання 3: тести й мутаційне тестування (DEFENSE-task3)](./DEFENSE-task3.md) і [специфікація Завдання 3 (spec-task3.md)](./spec-task3.md)
+- [Захист роботи - Завдання 4: CI/CD і staging (DEFENSE-task4)](./DEFENSE-task4.md) і [специфікація Завдання 4 (spec-task4.md)](./spec-task4.md)
 - [Специфікація (spec.md)](./spec.md) і [повні HTTP-контракти та матриця помилок (docs/api.md)](./docs/api.md)
 - Архітектурні рішення (ADR):
   - [01: Fastify та шари застосунку](./adr/01-architecture-layers.md)
   - [02: PostgreSQL + Prisma v7](./adr/02-database-and-orm.md)
   - [03: Constructor DI + AsyncLocalStorage](./adr/03-dependency-and-context-management.md)
   - [04: Стратегія тестування й мутаційного тестування](./adr/04-testing-strategy.md)
+  - [05: CI/CD на GitHub Actions і деплой на Render без SSH](./adr/05-ci-cd-and-deploy-platform.md)
+  - [06: Міграції без простою](./adr/06-zero-downtime-migrations.md)
 - [Власний DoD та стандарти](./standards/)
+
+## CI/CD, Docker і міграції
+
+- CI: `.github/workflows/ci.yml` (format, lint, build, test, Conventional Commits); CD: `.github/workflows/cd.yml` + `render.yaml`. Налаштування staging: створити Blueprint з `render.yaml` у Render, скопіювати Deploy Hook у GitHub-секрет `RENDER_DEPLOY_HOOK_URL` і змінну `STAGING_URL` середовища `staging`.
+
+```bash
+npm run format:check             # Prettier, як у CI
+npm run lint:commits             # Conventional Commits для комітів гілки відносно origin/main
+docker build --build-arg GIT_SHA=$(git rev-parse --short HEAD) -t inventory-api .
+npm run db:migrate:indexes       # до релізу: CREATE INDEX CONCURRENTLY (не на старті контейнера)
+npm run db:migrate:schema        # prisma migrate deploy (контейнер робить це сам при старті)
+npm run db:migrate:data          # після релізу: backfill батчами
+```
 
 ## Перевірка без БД
 

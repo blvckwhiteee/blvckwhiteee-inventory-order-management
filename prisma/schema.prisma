@@ -56,4 +56,6 @@ model OrderItem {
   inventory   Inventory @relation(fields: [inventoryId], references: [id])
 
   @@index([orderId])
+  /// Built CONCURRENTLY by `npm run db:migrate:indexes` before the release (adr/06)
+  @@index([inventoryId])
 }

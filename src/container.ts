@@ -21,11 +21,11 @@ export interface Container {
   logger: AppLogger;
   inventoryService: InventoryService;
   ordersService: OrdersService;
+  checkReadiness: () => Promise<void>;
 }
 
 export interface ContainerOptions {
   logger?: AppLogger;
-  /** When provided, repositories use PostgreSQL; otherwise the in-memory store. */
   prisma?: DbClient;
   store?: InMemoryStore;
 }
@@ -59,10 +59,6 @@ const createPersistence = (
   };
 };
 
-/**
- * Composition Root: the only place where concrete implementations are created
- * and wired together through constructors.
- */
 export const createContainer = ({
   logger = createLogger(),
   prisma,
@@ -80,5 +76,11 @@ export const createContainer = ({
   );
   const ordersService = new OrdersService(ordersRepository, inventoryService, transactions, logger);
 
-  return { logger, inventoryService, ordersService };
+  const checkReadiness = prisma
+    ? async (): Promise<void> => {
+        await prisma.$queryRaw`SELECT 1`;
+      }
+    : async (): Promise<void> => {};
+
+  return { logger, inventoryService, ordersService, checkReadiness };
 };

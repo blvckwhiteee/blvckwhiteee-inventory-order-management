@@ -1,0 +1,62 @@
+# CD to the public staging on Render (spec-task4.md §4, adr/05). No SSH:
+# the Deploy Hook asks Render to build the Dockerfile from `main`; Render
+# switches traffic only after the new instance passes /ready (zero downtime).
+name: cd
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy-staging:
+    name: deploy-staging
+    # Only after a green CI run of a push to main (not of a pull request).
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    env:
+      # The commit CI just verified. In a workflow_run event github.sha points to
+      # the latest commit of main, which is not necessarily the one CI checked.
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
+      STAGING_URL: ${{ vars.STAGING_URL }}
+    steps:
+      - name: Check staging configuration
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          test -n "$RENDER_DEPLOY_HOOK_URL" || { echo "::error::secret RENDER_DEPLOY_HOOK_URL is not set (environment staging)"; exit 1; }
+          test -n "$STAGING_URL" || { echo "::error::variable STAGING_URL is not set (environment staging)"; exit 1; }
+
+      - name: Trigger Render deploy via Deploy Hook (no SSH)
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK_URL" > /dev/null
+
+      - name: Wait until staging serves this commit (GET /version)
+        run: |
+          deadline=$((SECONDS + 900))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            version="$(curl --silent --max-time 10 "$STAGING_URL/version" | jq -r '.version // empty' || true)"
+            echo "staging /version: ${version:-<no response>} (expected $DEPLOY_SHA)"
+            if [ "$version" = "$DEPLOY_SHA" ]; then
+              curl --fail --silent --show-error "$STAGING_URL/ready"
+              echo
+              echo "Staging serves $DEPLOY_SHA and /ready is OK"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::staging did not report version $DEPLOY_SHA within 15 minutes"
+          exit 1
