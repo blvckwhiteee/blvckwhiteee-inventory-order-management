@@ -1,58 +1,42 @@
 # DEFENSE - Завдання 4: CI/CD, staging без SSH і міграції без простою
 
-## Намір і архітектура CI/CD
+## Намір і критерії
 
-Критерії — у [spec-task4.md](./spec-task4.md) §7.
+Жоден PR не потрапляє в `main` без зеленого блокуючого CI, а кожен merge у `main` без SSH і без простою розгортається на публічний staging, де `GET /version` показує задеплоєний коміт. Критерії — [spec-task4.md](./spec-task4.md) §7. Робочий PR: [#6](https://github.com/blvckwhiteee/blvckwhiteee-inventory-order-management/pull/6), staging: https://inventory-api-staging-xpzp.onrender.com.
 
-- **CI** (`.github/workflows/ci.yml`) на кожен PR і push у `main`:
-  - `check`: `npm ci` → `format:check` → `lint` → `build` → `test`;
-  - `conventional-commits`: заголовок PR і коміти PR.
+- **CI** ([ci.yml](./.github/workflows/ci.yml)): `check` (`npm ci` → `format:check` → `lint` → `build` → `test` на In-Memory) і `conventional-commits` (заголовок PR і коміти PR). Обидва — required status checks на `main`.
+- **CD** ([cd.yml](./.github/workflows/cd.yml), [render.yaml](./render.yaml)): після зеленого CI на `push` у `main` викликається Render Deploy Hook. Render збирає `Dockerfile` і перемикає трафік лише після `200` на `/ready`. CD чекає, доки `/version` поверне `workflow_run.head_sha`.
+- **Межі доступу:** у GitHub немає секретів БД; `DATABASE_URL` живе лише в Render; єдиний секрет — `RENDER_DEPLOY_HOOK_URL` у середовищі `staging`. Схему мігрує контейнер на старті, індекси й backfill — окремі кроки, сід — ніколи автоматично.
 
-  Обидва статуси обов'язкові для merge.
+## Топ-3: перша версія ↔ spec
 
-- **Межі доступу.** У GitHub немає секретів БД: тести працюють на In-Memory, а `DATABASE_URL` staging живе лише в Render (`render.yaml`). Єдиний секрет — `RENDER_DEPLOY_HOOK_URL` у середовищі `staging`.
-- **CD без SSH** (`.github/workflows/cd.yml`). Після зеленого CI на `main` викликається Render Deploy Hook. Render збирає `Dockerfile` і перемикає трафік на новий екземпляр лише після `200` на `/health` (blue-green). Потім CD чекає, доки `GET /version` поверне перевірений коміт.
-- **Міграції** ([adr/06](./adr/06-zero-downtime-migrations.md)):
-  - `entrypoint.sh` виконує лише `db:migrate:schema` (`prisma migrate deploy`);
-  - `db:migrate:indexes` (`CONCURRENTLY`) — до релізу;
-  - `db:migrate:data` (backfill батчами) — після релізу;
-  - `db:seed` — ніколи автоматично.
+| #   | Що було не так у першій версії (проти якого пункту spec)                                                                                                                                                 | Виправлення (коміт)                                                                          | Правило (першопричина)                                                      |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| 1   | spec §4 «трафік на нову версію лише після готовності», але health check Render дивився на `/health`, який завжди `200` і БД не перевіряє                                                                 | `3530b46`: `/ready` з `SELECT 1`, без БД → `503`; Render, Docker і CD на ньому               | spec `4715c36`, adr/05 `a8fee0b`: readiness ≠ liveness                      |
+| 2   | spec §1 «без простою», але `SIGTERM` не оброблявся: Node як PID 1 у контейнері ігнорує сигнал, і старий екземпляр добивався `SIGKILL` разом із запитами в обробці                                        | `8be499c`: `app.close()` дочікує запитів, нові → `503`, потім пул БД; ліміт 25 с             | spec `3eb4f54`: критерій «`docker stop` < 2 с, `shutdown complete` у логах» |
+| 3   | spec §7 «перевірки CI зелені локально», але `npm run check`, `make check` і pre-push не запускали `format:check`, а lint-staged форматував лише `*.ts`: `.md`/`.yml` проходили локально й червоніли в CI | `0e36dc4`: `check` = `format:check` → `lint` → `build` → `test`; lint-staged для md/yml/json | `standards/dod.md` `9cfc391`: локальна перевірка = required job CI          |
 
-## Ключові рішення
+Також: важкі міграції на staging ніхто не мав як запускати (SSH немає, CI без доступу до БД) — визначено оператора й External URL у spec `3eb4f54` і adr/06 `c441bc0`.
 
-- [adr/05-ci-cd-and-deploy-platform.md](./adr/05-ci-cd-and-deploy-platform.md): GitHub Actions + Render Blueprint і Deploy Hook проти Fly.io, SSH/Ansible і Jenkins.
-- [adr/06-zero-downtime-migrations.md](./adr/06-zero-downtime-migrations.md): схема на старті контейнера, а data, indexes і seed окремо — проти міграцій із CI-раннера, release command і «усе в entrypoint».
-- `GET /version` існував з Лаби 2. Коміт `93acc55` змінив джерело версії: `GIT_SHA` → `RENDER_GIT_COMMIT` → `APP_VERSION` → git → `dev`.
-- **Branch Protection на `main`** (виконати один раз після першого запуску CI, щоб з'явились статуси):
+## Ключове рішення
 
-```bash
-gh api -X PUT repos/blvckwhiteee/blvckwhiteee-inventory-order-management/branches/main/protection \
-  -H "Accept: application/vnd.github+json" --input - <<'EOF'
-{ "required_status_checks": { "strict": true, "contexts": ["check", "conventional-commits"] },
-  "enforce_admins": true,
-  "required_pull_request_reviews": { "required_approving_review_count": 0 },
-  "restrictions": null, "allow_force_pushes": false, "allow_deletions": false }
-EOF
-```
+[adr/05](./adr/05-ci-cd-and-deploy-platform.md): GitHub Actions + Render Blueprint і Deploy Hook — проти Fly.io (blue-green і деплой конкретного SHA, але картка й токен деплою в GitHub), SSH/Ansible (ключ у CI з доступом до сервера) і Jenkins (окремий сервер). Ціна: Deploy Hook деплоїть HEAD `main`, а не SHA, тому CD перевіряє `/version`. [adr/06](./adr/06-zero-downtime-migrations.md): схема на старті контейнера, `CONCURRENTLY`-індекси й backfill окремо — проти міграцій із CI-раннера і «усе в entrypoint» (таймаут → restart-loop).
 
-## Аудит CI: блокування
+## Аудит CI: брудний PR не зливається
 
-Кожен сценарій — окрема гілка від `main` і PR у `main`. Очікуваний результат: червоний статус і кнопка merge заблокована. Локально ті самі команди повертають `exit 1` (перевірено, зміни не закомічено).
+Branch protection `main` (`GET /repos/…/branches/main` → `required_status_checks.contexts: ["check", "conventional-commits"]`, `enforcement_level: everyone`). Кожне порушення — окремий PR, не злитий:
 
-| #   | Сценарій                                                 | Падає крок                                    | Локально                      | Посилання на failed run |
-| --- | -------------------------------------------------------- | --------------------------------------------- | ----------------------------- | ----------------------- |
-| 1   | `const   unusedVar = 123` у `src/app.ts`                 | `check` → Format (далі Lint `no-unused-vars`) | `format:check` 1, `lint` 1    | _вставити після push_   |
-| 2   | `status: 'broken'` замість `'ok'` у `test/smoke.test.ts` | `check` → Unit and API tests                  | `npm run test` 1 (1 failed)   | _вставити після push_   |
-| 3   | коміт `Update stuff` (або такий самий заголовок PR)      | `conventional-commits`                        | `commitlint` 1 (`type-empty`) | _вставити після push_   |
+| PR                                                                                     | Порушення                                    | Червоний крок                                                                                                                                           |
+| -------------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [#8](https://github.com/blvckwhiteee/blvckwhiteee-inventory-order-management/pull/8)   | подвійні лапки в `src/app.ts`                | [`check` → Format](https://github.com/blvckwhiteee/blvckwhiteee-inventory-order-management/actions/runs/48275286233/job/148203330089?pr=8)              |
+| [#9](https://github.com/blvckwhiteee/blvckwhiteee-inventory-order-management/pull/9)   | `const unusedVar = 123;`                     | [`check` → Lint](https://github.com/blvckwhiteee/blvckwhiteee-inventory-order-management/actions/runs/48275664704/job/148204646656?pr=9)                |
+| [#10](https://github.com/blvckwhiteee/blvckwhiteee-inventory-order-management/pull/10) | `status: 'broken'` у `test/smoke.test.ts`    | [`check` → Unit and API tests](https://github.com/blvckwhiteee/blvckwhiteee-inventory-order-management/actions/runs/48275988732/job/148205767676?pr=10) |
+| [#7](https://github.com/blvckwhiteee/blvckwhiteee-inventory-order-management/pull/7)   | коміт `Update stuff` (локально `type-empty`) | [`conventional-commits`](https://github.com/blvckwhiteee/blvckwhiteee-inventory-order-management/actions/runs/48274845198/job/148201811213?pr=7)        |
 
 ## Перевірка
 
-1. **Чистий клон без `.env` і Docker** (`7e77d51`): `npm ci && npm run check` → exit `0`, 13 файлів, **141 passed**. `npm run format:check` → `All matched files use Prettier code style!`. На `eeda2b1` `npm ci` іде без попереджень (commitlint 21).
-2. **Workflow:** `actionlint` (`rhysd/actionlint:1.7.7`) → 0 помилок. Крок очікування `/version` з `cd.yml` відпрацював проти живого контейнера: `/version: test123 (expected test123)` → `/health` OK. `npm run lint:commits` → усі коміти гілки валідні.
-3. **Docker:** `docker build --build-arg GIT_SHA=eeda2b1 -t inventory-api:eeda2b1 .` → OK (767 МБ). Контейнер на свіжій БД застосував 6 міграцій і став `healthy`; `GET /version` → `{"version":"eeda2b1"}`, сід не запускався (`User` = 0).
-4. **Міграції на dev-БД:** `db:migrate:indexes` → `created` (CONCURRENTLY) → `db:migrate:schema` застосував міграцію `IF NOT EXISTS` як no-op → `db:migrate:data` → `updated 1`, повтор → `0`. `npm run test:integration` → **30 passed**; `db:check-migrations` → `No difference detected`.
-5. **Версія коду** (`git rev-parse --short HEAD` коміту з кодом): `eeda2b1`.
-6. **Staging** (заповнити після налаштування Render і першого merge):
-   - URL: `https://<service>.onrender.com`;
-   - `GET /version` → `{"version":"<sha merge-коміту>"}`;
-   - CD run: _посилання_.
+1. **CD:** merge PR #6 → `21475f9` → [cd run](https://github.com/blvckwhiteee/blvckwhiteee-inventory-order-management/actions/runs/48268460086) `success` (спроби 1–3 впали на `Check staging configuration`, доки не було Render і змінних середовища `staging`). `GET /version` на staging → `{"version":"21475f966fa5ffd2186588dba190193e2ca1c19f"}`, `/ready` і `/health` → `200`.
+2. **`make ci`** (`npm ci` + `npm run check`) → Prettier OK, lint 0, `tsc` OK, 14 файлів, **147 passed**.
+3. **`make image`** → образ з `GIT_SHA` = `403dd02…`; контейнер мігрує схему, `healthy`, `/version` → `403dd02…`, `/ready` → `200`.
+4. **Graceful shutdown** (`docker stop` `healthy`-контейнера): до `8be499c` (образ з `a8fee0b`) → код виходу **137** (`SIGKILL`), у логах жодного `shutdown`; після → код **0** за 0,4–0,6 с, логи `shutdown started` (`SIGTERM`) → `shutdown complete` за 5 мс.
+5. **Міграції на dev-БД:** `db:migrate:indexes` → `created` (`CONCURRENTLY`) → `db:migrate:schema` як no-op → `db:migrate:data` → `updated 1`, повтор → `0`; `db:check-migrations` → `No difference detected`.
