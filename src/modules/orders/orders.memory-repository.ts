@@ -27,7 +27,10 @@ export class InMemoryOrdersRepository implements IOrdersRepository {
   async findAll(userId: string): Promise<Order[]> {
     const orders = [...this.store.orders.values()]
       .filter((record) => record.userId === userId)
-      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .sort(
+        (a, b) =>
+          b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+      )
       .map((record) => this.toOrder(record));
     this.logger.debug({ count: orders.length }, 'orders.findAll');
     return orders;

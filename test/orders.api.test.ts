@@ -328,6 +328,32 @@ describe('Orders API (in-memory)', () => {
       ]);
     });
 
+    it('lists orders created in the same millisecond by id descending', async () => {
+      const store = createTestStore();
+      const tieApp = createTestApp({ store });
+      const item = await createItem(tieApp, { sku: 'TIE', stockQuantity: 10 });
+      const ids: string[] = [];
+      for (const quantity of [1, 2, 3]) {
+        const created = await placeOrder(tieApp, { items: [{ inventoryId: item.id, quantity }] });
+        ids.push(created.json().id);
+      }
+      const sameMoment = new Date('2026-01-01T00:00:00.000Z');
+      store.orders.forEach((order) => {
+        order.createdAt = sameMoment;
+      });
+
+      const response = await tieApp.inject({
+        method: 'GET',
+        url: '/orders',
+        headers: { 'x-user-id': USER_A },
+      });
+      await tieApp.close();
+
+      expect(response.json().map((order: { id: string }) => order.id)).toEqual(
+        [...ids].sort().reverse(),
+      );
+    });
+
     it('returns 400 without x-user-id', async () => {
       const response = await app.inject({ method: 'GET', url: '/orders' });
 
