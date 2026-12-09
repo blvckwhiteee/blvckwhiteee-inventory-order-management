@@ -38,6 +38,7 @@
 1. `workflow_run` після успішного CI на `push` у `main` → `curl -X POST "$RENDER_DEPLOY_HOOK_URL"`. Без SSH: Render сам збирає `Dockerfile` з гілки `main`.
 2. **Blue-green.** Render піднімає новий екземпляр поруч зі старим і перемикає трафік лише після того, як `healthCheckPath: /ready` поверне `200`, тобто після міграції схеми й відповіді БД. Якщо новий екземпляр не стає ready, старий лишається в роботі.
 3. **Post-deploy.** CD опитує `GET <STAGING_URL>/version`, доки `version` не дорівнює `workflow_run.head_sha` (коміт, який пройшов CI), потім перевіряє `/ready`. Інакше через 15 хв job падає.
+4. **Зупинка старого екземпляра.** На `SIGTERM` сервер перестає приймати з'єднання, нові запити (зокрема `/ready`) отримують `503`, запити в обробці завершуються, потім закривається пул БД. Ліміт — `SHUTDOWN_TIMEOUT_MS` (25 с, менше за 30 с Render до `SIGKILL`), після нього `exit 1`.
 
 ## 5. Міграції БД
 
@@ -47,6 +48,8 @@
 | `db:migrate:indexes` | `CREATE INDEX CONCURRENTLY IF NOT EXISTS`, перебудова невалідного індексу | вручну до релізу, що додає індекс           |
 | `db:migrate:data`    | backfill даних батчами, ідемпотентно                                      | вручну після релізу                         |
 | `db:seed`            | демо-дані                                                                 | ніколи автоматично                          |
+
+`db:migrate:indexes` і `db:migrate:data` на staging запускає оператор зі свого комп'ютера, а не CI і не контейнер: `npm run build`, потім скрипт із `DATABASE_URL` = External Database URL з панелі Render (лише в змінній оболонки, не в `.env` і не в GitHub).
 
 ## 6. Контракт `GET /version`
 
@@ -61,12 +64,12 @@
 - `GET /health` — liveness: процес живий, БД не перевіряється. `200 { status: "ok", traceId }`, прокидає `x-trace-id`.
 - `GET /ready` — readiness для Render (`healthCheckPath`) і Docker (`HEALTHCHECK`): `SELECT 1` до БД. `200 { status: "ready", traceId }`, а якщо БД недоступна — `503 DATABASE_UNAVAILABLE` з `retry-after: 1`.
 
-
 ## 7. Критерії прийняття
 
 - [ ] PR з помилкою форматування, лінтера, тесту або невалідним commit message має червоний CI, і Branch Protection не дає його злити.
 - [ ] `docker build --build-arg GIT_SHA=test123 .` збирається; контейнер мігрує схему, стає healthy, а `GET /version` повертає `test123`.
 - [ ] Health check платформи перевіряє готовність, а не лише живий процес: `GET /ready` повертає `503`, поки БД недоступна, тож новий екземпляр без БД трафік не отримує.
+- [ ] Контейнер на `SIGTERM` завершується сам, дочекавшись запитів, а не через `SIGKILL`: `docker stop` працюючого контейнера < 2 с, у логах `shutdown started` → `shutdown complete`.
 - [ ] `entrypoint.sh` виконує лише `prisma migrate deploy`; сід, backfill та індекси не запускаються автоматично.
 - [ ] Після merge у `main` `GET /version` на staging повертає SHA цього коміту.
 - [ ] `npm ci && npm run check` і `npm run format:check` зелені на чистому клоні без Docker.
