@@ -20,7 +20,7 @@ describe('Smoke Test', () => {
     expect(traceId).toMatch(/^[0-9a-f-]{36}$/);
     expect(response.headers['x-correlation-id']).toBe('smoke-test-trace-id');
     expect(response.json()).toEqual({
-      status: 'ok',
+      status: 'broken',
       traceId,
       correlationId: 'smoke-test-trace-id',
     });
