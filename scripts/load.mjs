@@ -24,6 +24,43 @@ const DURATION = env.LOAD_DURATION ?? '2m';
 const WARMUP = env.LOAD_WARMUP ?? '30s';
 const log = logger('load');
 
+const BUDGET = {
+  rate: Number(env.LOAD_BUDGET_RATE ?? 50),
+  p95: Number(env.LOAD_BUDGET_P95 ?? 200),
+  p99: Number(env.LOAD_BUDGET_P99 ?? 500),
+  failedShare: Number(env.LOAD_BUDGET_FAILED ?? 0.01),
+};
+
+const checkBudget = (results) => {
+  const result = results.find((r) => r.profile === 'mixed' && r.rate === BUDGET.rate);
+  if (!result) {
+    return { status: 'SKIPPED', lines: [`mixed @ ${BUDGET.rate} rps was not run`] };
+  }
+  const r = result.overall;
+  const attempted = r.requests + r.dropped;
+  const failedShare = attempted > 0 ? (attempted - r.ok) / attempted : 1;
+  const checks = [
+    [`p95 ${ms(r.p95)} ms <= ${BUDGET.p95} ms`, r.p95 !== null && r.p95 <= BUDGET.p95],
+    [`p99 ${ms(r.p99)} ms <= ${BUDGET.p99} ms`, r.p99 !== null && r.p99 <= BUDGET.p99],
+    [
+      `failed ${(failedShare * 100).toFixed(2)}% (5xx, 4xx, no response, dropped) < ${BUDGET.failedShare * 100}%`,
+      failedShare < BUDGET.failedShare,
+    ],
+  ];
+  return {
+    status: checks.every(([, ok]) => ok) ? 'PASS' : 'FAIL',
+    lines: checks.map(([text, ok]) => `${ok ? 'ok  ' : 'FAIL'} ${text}`),
+  };
+};
+
+const budgetMarkdown = (budget) =>
+  [
+    `## Budget (spec-task5.md §3, mixed @ ${BUDGET.rate} rps): ${budget.status}`,
+    '',
+    ...budget.lines.map((line) => `- ${line}`),
+    '',
+  ].join('\n');
+
 const median = (all) => {
   const values = all.filter((value) => value !== null);
   if (values.length === 0) {
@@ -128,10 +165,14 @@ const main = async () => {
     }
 
     const meta = { startedAt, version, dirty, image };
-    writeFileSync(join(runDir, 'report.json'), JSON.stringify({ meta, results }, null, 2));
-    const markdown = toMarkdown(meta, results);
+    const budget = checkBudget(results);
+    writeFileSync(join(runDir, 'report.json'), JSON.stringify({ meta, results, budget }, null, 2));
+    const markdown = `${toMarkdown(meta, results)}\n${budgetMarkdown(budget)}`;
     writeFileSync(join(runDir, 'report.md'), markdown);
     process.stdout.write(`\n${markdown}\nreport: ${runDir}\n`);
+    if (budget.status === 'FAIL') {
+      process.exitCode = 1;
+    }
   } finally {
     removeApi();
   }
