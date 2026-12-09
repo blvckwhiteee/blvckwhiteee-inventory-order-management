@@ -72,4 +72,4 @@
 - [ ] Контейнер на `SIGTERM` завершується сам, дочекавшись запитів, а не через `SIGKILL`: `docker stop` працюючого контейнера < 2 с, у логах `shutdown started` → `shutdown complete`.
 - [ ] `entrypoint.sh` виконує лише `prisma migrate deploy`; сід, backfill та індекси не запускаються автоматично.
 - [ ] Після merge у `main` `GET /version` на staging повертає SHA цього коміту.
-- [ ] `npm ci && npm run check` і `npm run format:check` зелені на чистому клоні без Docker.
+- [ ] `npm ci && npm run check` зелений на чистому клоні без Docker і запускає ті самі кроки, що job `check` у CI (`format:check` → `lint` → `build` → `test`); pre-push hook запускає саме його.
