@@ -8,6 +8,7 @@
 - [Захист роботи - Завдання 2 (DEFENSE-task2)](./DEFENSE-task2.md)
 - [Захист роботи - Завдання 3: тести й мутаційне тестування (DEFENSE-task3)](./DEFENSE-task3.md) і [специфікація Завдання 3 (spec-task3.md)](./spec-task3.md)
 - [Захист роботи - Завдання 4: CI/CD і staging (DEFENSE-task4)](./DEFENSE-task4.md) і [специфікація Завдання 4 (spec-task4.md)](./spec-task4.md)
+- [Захист роботи - Завдання 5: продуктивність і бібліотека з DI (DEFENSE-task5)](./DEFENSE-task5.md)
 - [Специфікація Завдання 5: боттлнеки й бібліотека з DI (spec-task5.md)](./spec-task5.md) і [звіт продуктивності (docs/perf-report.md)](./docs/perf-report.md): `make load`, `make profile`, `make explain`
 - [Специфікація (spec.md)](./spec.md) і [повні HTTP-контракти та матриця помилок (docs/api.md)](./docs/api.md)
 - Архітектурні рішення (ADR):
