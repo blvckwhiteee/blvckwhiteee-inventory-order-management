@@ -41,8 +41,9 @@ const api = async (
 };
 
 const stockOf = async (inventoryId: string): Promise<number> => {
-  const catalog = await api('GET', '/inventory');
-  const items = catalog.body as unknown as { id: string; stockQuantity: number }[];
+  const catalog = await api('GET', '/inventory?limit=100');
+  const items = (catalog.body as unknown as { items: { id: string; stockQuantity: number }[] })
+    .items;
   const item = items.find((candidate) => candidate.id === inventoryId);
   if (!item) {
     throw new Error(`inventory item ${inventoryId} not found`);

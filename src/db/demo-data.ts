@@ -1,4 +1,4 @@
-import type { InventoryItem } from '../modules/inventory/inventory.types';
+import type { InventoryItem } from '@iom/inventory';
 import type { UserRole } from '../modules/users/users.types';
 
 /**

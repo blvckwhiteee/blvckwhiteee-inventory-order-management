@@ -43,6 +43,7 @@ describe('Orders API on PostgreSQL', () => {
   it('lists orders of the user with their items', async () => {
     const item = await createItem(app, { sku: 'DB-2', stockQuantity: 10 });
     await placeOrder(app, { items: [{ inventoryId: item.id, quantity: 1 }] });
+    await new Promise((resolve) => setTimeout(resolve, 5));
     await placeOrder(app, { items: [{ inventoryId: item.id, quantity: 2 }] });
 
     const response = await app.inject({
@@ -56,6 +57,26 @@ describe('Orders API on PostgreSQL', () => {
     expect(
       response.json().map((order: { items: { quantity: number }[] }) => order.items[0].quantity),
     ).toEqual([2, 1]);
+  });
+
+  it('lists orders created in the same millisecond by id descending', async () => {
+    const item = await createItem(app, { sku: 'DB-TIE', stockQuantity: 10 });
+    const ids: string[] = [];
+    for (const quantity of [1, 2, 3]) {
+      const created = await placeOrder(app, { items: [{ inventoryId: item.id, quantity }] });
+      ids.push(created.json().id);
+    }
+    await prisma.order.updateMany({ data: { createdAt: new Date('2026-01-01T00:00:00.000Z') } });
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/orders',
+      headers: { 'x-user-id': USER_A },
+    });
+
+    expect(response.json().map((order: { id: string }) => order.id)).toEqual(
+      [...ids].sort().reverse(),
+    );
   });
 
   it('replays a sequential repeat of the same Idempotency-Key', async () => {

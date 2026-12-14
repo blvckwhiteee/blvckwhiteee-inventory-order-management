@@ -1,6 +1,10 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { InventoryService } from './inventory.service';
-import type { CreateInventoryItemInput } from './inventory.types';
+import {
+  CATALOG_PAGE_LIMIT,
+  type CatalogQuery,
+  type CreateInventoryItemInput,
+  type InventoryService,
+} from '@iom/inventory';
 
 const inventoryItemSchema = {
   type: 'object',
@@ -39,6 +43,29 @@ const idParamsSchema = {
   properties: { id: { type: 'string', format: 'uuid' } },
 } as const;
 
+const catalogQuerySchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    limit: {
+      type: 'integer',
+      minimum: 1,
+      maximum: CATALOG_PAGE_LIMIT.max,
+      default: CATALOG_PAGE_LIMIT.default,
+    },
+    after: { type: 'string', minLength: 1, maxLength: 64 },
+  },
+} as const;
+
+const catalogPageSchema = {
+  type: 'object',
+  required: ['items', 'nextCursor'],
+  properties: {
+    items: { type: 'array', items: inventoryItemSchema },
+    nextCursor: { type: ['string', 'null'] },
+  },
+} as const;
+
 const restockBodySchema = {
   type: 'object',
   required: ['quantity'],
@@ -49,10 +76,10 @@ const restockBodySchema = {
 export const inventoryRoutes =
   (inventoryService: InventoryService): FastifyPluginAsync =>
   async (app) => {
-    app.get(
+    app.get<{ Querystring: CatalogQuery }>(
       '/inventory',
-      { schema: { response: { 200: { type: 'array', items: inventoryItemSchema } } } },
-      () => inventoryService.list(),
+      { schema: { querystring: catalogQuerySchema, response: { 200: catalogPageSchema } } },
+      (request) => inventoryService.listCatalog(request.query),
     );
 
     app.post<{ Body: CreateInventoryItemInput }>(

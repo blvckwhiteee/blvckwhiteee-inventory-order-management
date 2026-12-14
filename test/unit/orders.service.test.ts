@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ITransactionManager } from '../../src/db/transaction';
-import type { IInventoryService } from '../../src/modules/inventory/inventory.types';
+import type { IInventoryService } from '@iom/inventory';
 import {
   LEGACY_NO_FINGERPRINT,
   OrdersService,
@@ -116,7 +116,7 @@ describe('OrdersService (unit)', () => {
       await expect(
         asUser(USER, () => service.createOrder('key-0001', duplicated)),
       ).rejects.toMatchObject({
-        statusCode: 400,
+        code: 'DUPLICATE_INVENTORY_ID',
       });
       expect(repository.findByIdempotencyKey).not.toHaveBeenCalled();
     });

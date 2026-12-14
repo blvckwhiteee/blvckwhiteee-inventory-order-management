@@ -2,23 +2,26 @@ import { randomUUID } from 'node:crypto';
 import type { InMemoryStore } from '../../db/memory-store';
 import type { AppLogger } from '../../utils/logger';
 import type {
+  CatalogPageRequest,
   CreateInventoryItemInput,
-  IInventoryRepository,
   InventoryItem,
+  InventoryRepository,
   StockReservation,
-} from './inventory.types';
+} from '@iom/inventory';
 
-export class InMemoryInventoryRepository implements IInventoryRepository {
+export class InMemoryInventoryRepository implements InventoryRepository {
   constructor(
     private readonly store: InMemoryStore,
     private readonly logger: AppLogger,
   ) {}
 
-  async findAll(): Promise<InventoryItem[]> {
+  async findPage({ after, limit }: CatalogPageRequest): Promise<InventoryItem[]> {
     const items = [...this.store.inventory.values()]
       .sort((a, b) => a.sku.localeCompare(b.sku))
+      .filter((item) => after === undefined || item.sku.localeCompare(after) > 0)
+      .slice(0, limit)
       .map((item) => ({ ...item }));
-    this.logger.debug({ count: items.length }, 'inventory.findAll');
+    this.logger.debug({ count: items.length, limit, after: after ?? null }, 'inventory.findPage');
     return items;
   }
 

@@ -8,6 +8,8 @@
 - [Захист роботи - Завдання 2 (DEFENSE-task2)](./DEFENSE-task2.md)
 - [Захист роботи - Завдання 3: тести й мутаційне тестування (DEFENSE-task3)](./DEFENSE-task3.md) і [специфікація Завдання 3 (spec-task3.md)](./spec-task3.md)
 - [Захист роботи - Завдання 4: CI/CD і staging (DEFENSE-task4)](./DEFENSE-task4.md) і [специфікація Завдання 4 (spec-task4.md)](./spec-task4.md)
+- [Захист роботи - Завдання 5: продуктивність і бібліотека з DI (DEFENSE-task5)](./DEFENSE-task5.md)
+- [Специфікація Завдання 5: боттлнеки й бібліотека з DI (spec-task5.md)](./spec-task5.md) і [звіт продуктивності (docs/perf-report.md)](./docs/perf-report.md): `make load`, `make profile`, `make explain`
 - [Специфікація (spec.md)](./spec.md) і [повні HTTP-контракти та матриця помилок (docs/api.md)](./docs/api.md)
 - Архітектурні рішення (ADR):
   - [01: Fastify та шари застосунку](./adr/01-architecture-layers.md)
@@ -16,6 +18,9 @@
   - [04: Стратегія тестування й мутаційного тестування](./adr/04-testing-strategy.md)
   - [05: CI/CD на GitHub Actions і деплой на Render без SSH](./adr/05-ci-cd-and-deploy-platform.md)
   - [06: Міграції без простою](./adr/06-zero-downtime-migrations.md)
+  - [07: Модуль Inventory — бібліотека `packages/inventory`](./adr/07-inventory-library-boundary.md)
+  - [08: Порти й конструкторний DI для `@iom/inventory`](./adr/08-inventory-ports-and-di.md)
+  - [09: Каталог сторінками з курсором за `sku`](./adr/09-catalog-keyset-pagination.md)
 - [Власний DoD та стандарти](./standards/)
 
 ## CI/CD, Docker і міграції

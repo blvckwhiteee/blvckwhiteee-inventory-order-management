@@ -53,7 +53,7 @@ export class PrismaOrdersRepository implements IOrdersRepository {
     // Single query with nested include: no per-order lookups (N+1).
     const rows = await this.unitOfWork.client.order.findMany({
       where: { userId },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: orderInclude,
     });
     this.logger.debug({ count: rows.length }, 'orders.findAll');

@@ -3,8 +3,8 @@ import type { App } from '../src/app';
 import { USER_A, USER_B, createItem, createTestApp, createTestStore, placeOrder } from './helpers';
 
 const stockOf = async (app: App, sku: string): Promise<number> => {
-  const response = await app.inject({ method: 'GET', url: '/inventory' });
-  const items: { sku: string; stockQuantity: number }[] = response.json();
+  const response = await app.inject({ method: 'GET', url: '/inventory?limit=100' });
+  const items: { sku: string; stockQuantity: number }[] = response.json().items;
   return items.find((item) => item.sku === sku)?.stockQuantity ?? -1;
 };
 
@@ -265,7 +265,10 @@ describe('Orders API (in-memory)', () => {
       });
 
       expect(response.statusCode).toBe(400);
-      expect(response.json()).toMatchObject({ error: 'VALIDATION_ERROR' });
+      expect(response.json()).toMatchObject({
+        error: 'VALIDATION_ERROR',
+        message: 'Each inventoryId may appear only once',
+      });
     });
 
     it.each([
@@ -326,6 +329,32 @@ describe('Orders API (in-memory)', () => {
         second.json().id,
         first.json().id,
       ]);
+    });
+
+    it('lists orders created in the same millisecond by id descending', async () => {
+      const store = createTestStore();
+      const tieApp = createTestApp({ store });
+      const item = await createItem(tieApp, { sku: 'TIE', stockQuantity: 10 });
+      const ids: string[] = [];
+      for (const quantity of [1, 2, 3]) {
+        const created = await placeOrder(tieApp, { items: [{ inventoryId: item.id, quantity }] });
+        ids.push(created.json().id);
+      }
+      const sameMoment = new Date('2026-01-01T00:00:00.000Z');
+      store.orders.forEach((order) => {
+        order.createdAt = sameMoment;
+      });
+
+      const response = await tieApp.inject({
+        method: 'GET',
+        url: '/orders',
+        headers: { 'x-user-id': USER_A },
+      });
+      await tieApp.close();
+
+      expect(response.json().map((order: { id: string }) => order.id)).toEqual(
+        [...ids].sort().reverse(),
+      );
     });
 
     it('returns 400 without x-user-id', async () => {

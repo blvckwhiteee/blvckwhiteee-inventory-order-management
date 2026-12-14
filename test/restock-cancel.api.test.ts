@@ -3,8 +3,8 @@ import type { App } from '../src/app';
 import { STAFF_ID, USER_A, USER_B, createItem, createTestApp, placeOrder } from './helpers';
 
 const stockOf = async (app: App, sku: string): Promise<number> => {
-  const response = await app.inject({ method: 'GET', url: '/inventory' });
-  const items: { sku: string; stockQuantity: number }[] = response.json();
+  const response = await app.inject({ method: 'GET', url: '/inventory?limit=100' });
+  const items: { sku: string; stockQuantity: number }[] = response.json().items;
   return items.find((item) => item.sku === sku)?.stockQuantity ?? -1;
 };
 

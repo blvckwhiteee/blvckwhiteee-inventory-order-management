@@ -14,7 +14,7 @@ describe('In-memory mode with static demo data (npm run start:memory)', () => {
     });
     await app.close();
 
-    expect(inventory.json()).toHaveLength(DEMO_INVENTORY.length);
+    expect(inventory.json().items).toHaveLength(DEMO_INVENTORY.length);
     expect(order.statusCode).toBe(201);
   });
 });
