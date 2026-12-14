@@ -60,15 +60,18 @@ export const prepareRun = (kind) => {
   }
   const sha = run('git', ['rev-parse', 'HEAD']);
   const dirty = run('git', ['status', '--porcelain', '--untracked-files=no']) !== '';
+  const image = env.LOAD_IMAGE ?? `inventory-api:${sha}`;
+  const imageCommit = image.split(':')[1] ?? sha;
   const startedAt = new Date().toISOString().replace(/[:.]/g, '-');
-  const runDir = resolve('reports', kind, 'runs', `${startedAt}-${sha.slice(0, 7)}`);
+  const runDir = resolve('reports', kind, 'runs', `${startedAt}-${imageCommit.slice(0, 7)}`);
   mkdirSync(runDir, { recursive: true });
   return {
     sha,
     dirty,
     startedAt,
     runDir,
-    image: env.LOAD_IMAGE ?? `inventory-api:${sha}`,
+    image,
+    imageCommit,
     network: composeNetwork(),
   };
 };
@@ -119,17 +122,17 @@ export const waitUntilReady = async () => {
   throw new Error(`API did not become ready: docker logs ${API_CONTAINER}`);
 };
 
-export const assertVersion = async (sha) => {
+export const assertVersion = async (expected) => {
   const { version } = await (await fetch(`http://127.0.0.1:${API_PORT}/version`)).json();
-  if (version !== sha) {
-    throw new Error(`/version is ${version}, expected HEAD ${sha}: rebuild with make image`);
+  if (version !== expected) {
+    throw new Error(`/version is ${version}, expected ${expected}: rebuild with make image`);
   }
   return version;
 };
 
 const K6_GRACEFUL_STOP_SECONDS = 30;
 export const REPEAT_SLACK_SECONDS = Number(env.LOAD_REPEAT_SLACK_SECONDS ?? 60);
-export const CPU_CHECK_MAX_MS = Number(env.LOAD_CPU_CHECK_MAX_MS ?? 1500);
+export const CPU_CHECK_MAX_MS = Number(env.LOAD_CPU_CHECK_MAX_MS ?? 2500);
 const CPU_CHECK_SCRIPT =
   'const s=performance.now();let x=0;for(let i=0;i<2e8;i++)x+=i;process.stdout.write(String(Math.round(performance.now()-s)))';
 

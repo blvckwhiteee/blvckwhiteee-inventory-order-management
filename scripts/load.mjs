@@ -136,7 +136,7 @@ const toMarkdown = (meta, results) => {
 };
 
 const main = async () => {
-  const { sha, dirty, startedAt, runDir, image, network } = prepareRun('load');
+  const { imageCommit, dirty, startedAt, runDir, image, network } = prepareRun('load');
   const cpuBefore = checkCpu(image, 'before the run');
   log(`CPU check before the run: ${cpuBefore} ms`);
 
@@ -144,7 +144,7 @@ const main = async () => {
   startApi({ image, network });
   try {
     await waitUntilReady();
-    const version = await assertVersion(sha);
+    const version = await assertVersion(imageCommit);
     log(`/version ${version}`);
 
     const plan = PROFILES.flatMap((profile) =>

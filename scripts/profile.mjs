@@ -149,7 +149,7 @@ const toMarkdown = ({ meta, k6, api, db, statements, cpu, balance }) => {
 };
 
 const main = async () => {
-  const { sha, dirty, startedAt, runDir, image, network } = prepareRun('profile');
+  const { imageCommit, dirty, startedAt, runDir, image, network } = prepareRun('profile');
   const cpuBefore = checkCpu(image, 'before the run');
   log(`CPU check before the run: ${cpuBefore} ms`);
   chmodSync(runDir, 0o777);
@@ -173,7 +173,7 @@ const main = async () => {
       ],
     });
     await waitUntilReady();
-    const version = await assertVersion(sha);
+    const version = await assertVersion(imageCommit);
     log(`/version ${version}`);
 
     log(`warmup run ${WARMUP} @ ${RATE} rps`);
