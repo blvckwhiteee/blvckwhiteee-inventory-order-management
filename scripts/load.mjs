@@ -3,9 +3,12 @@ import { join } from 'node:path';
 import process from 'node:process';
 import {
   CPUS,
+  CPU_CHECK_MAX_MS,
   K6_IMAGE,
   MEMORY,
+  REPEAT_SLACK_SECONDS,
   assertVersion,
+  checkCpu,
   env,
   logger,
   ms,
@@ -113,6 +116,7 @@ const toMarkdown = (meta, results) => {
     `- version (/version): \`${meta.version}\`${meta.dirty ? ' (working tree dirty)' : ''}`,
     `- API: \`${meta.image}\`, --cpus=${CPUS}, --memory=${MEMORY}, LOG_LEVEL=info`,
     `- k6 \`${K6_IMAGE}\`, constant-arrival-rate, warmup ${WARMUP}, measured ${DURATION}, repeats ${REPEATS}`,
+    `- run validity: CPU check (2e8-iteration loop in the API image) before ${meta.cpu.before} ms, after ${meta.cpu.after} ms, limit ${CPU_CHECK_MAX_MS} ms; repeat wall time ${meta.wall.min}-${meta.wall.max} s, limit warmup + measured + 30 s + ${REPEAT_SLACK_SECONDS} s`,
     '- latency (p50/p95/p99) is over successful responses only, median of repeats; p95 range: min-max of repeats; OK RPS: successful responses per second, median; outcomes and dropped iterations (k6 could not start them: saturation) are summed over repeats; no response: the request got no HTTP response (k6 60 s timeout or still in flight when the run ended)',
     '',
     '| Profile | Target RPS | Scenario | Requests | RPS | OK RPS | OK | 5xx | 4xx | No response | Dropped | p50 ms | p95 ms | p95 range ms | p99 ms |',
@@ -133,6 +137,8 @@ const toMarkdown = (meta, results) => {
 
 const main = async () => {
   const { sha, dirty, startedAt, runDir, image, network } = prepareRun('load');
+  const cpuBefore = checkCpu(image, 'before the run');
+  log(`CPU check before the run: ${cpuBefore} ms`);
 
   log(`starting ${image} (${CPUS} CPU, ${MEMORY}) on ${network}`);
   startApi({ image, network });
@@ -161,10 +167,25 @@ const main = async () => {
           }),
         );
       }
-      results.push({ profile, rate, ...aggregate(summaries) });
+      results.push({
+        profile,
+        rate,
+        wallSeconds: summaries.map((summary) => summary.wallSeconds),
+        ...aggregate(summaries),
+      });
     }
 
-    const meta = { startedAt, version, dirty, image };
+    const cpuAfter = checkCpu(image, 'after the run');
+    log(`CPU check after the run: ${cpuAfter} ms`);
+    const walls = results.flatMap((result) => result.wallSeconds);
+    const meta = {
+      startedAt,
+      version,
+      dirty,
+      image,
+      cpu: { before: cpuBefore, after: cpuAfter },
+      wall: { min: Math.min(...walls), max: Math.max(...walls) },
+    };
     const budget = checkBudget(results);
     writeFileSync(join(runDir, 'report.json'), JSON.stringify({ meta, results, budget }, null, 2));
     const markdown = `${toMarkdown(meta, results)}\n${budgetMarkdown(budget)}`;

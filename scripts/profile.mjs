@@ -10,6 +10,8 @@ import {
   K6_IMAGE,
   MEMORY,
   assertVersion,
+  checkCpu,
+  durationSeconds,
   env,
   loadDatabaseUrl,
   logger,
@@ -88,12 +90,6 @@ const TOP_STATEMENTS = `
    ORDER BY total_exec_time DESC
    LIMIT 12`;
 
-const durationSeconds = (value) => {
-  const match = /^(\d+)(ms|s|m)$/.exec(value);
-  const amount = Number(match[1]);
-  return match[2] === 'm' ? amount * 60 : match[2] === 's' ? amount : amount / 1000;
-};
-
 const percent = (value) => `${(value * 100).toFixed(1)}%`;
 
 const toMarkdown = ({ meta, k6, api, db, statements, cpu, balance }) => {
@@ -103,6 +99,7 @@ const toMarkdown = ({ meta, k6, api, db, statements, cpu, balance }) => {
     `- version (/version): \`${meta.version}\`${meta.dirty ? ' (working tree dirty)' : ''}`,
     `- API: \`${meta.image}\` with \`node --cpu-prof\`, --cpus=${CPUS}, --memory=${MEMORY}, LOG_LEVEL=info`,
     `- load: k6 \`${K6_IMAGE}\`, mixed profile @ ${RATE} rps, warmup run ${WARMUP}, measured ${DURATION}`,
+    `- CPU check (2e8-iteration loop in the API image): before ${meta.cpu.before} ms, after ${meta.cpu.after} ms`,
     `- result: ${k6.overall.requests} req, ${k6.overall.rps.toFixed(1)} rps, avg ${ms(k6.overall.avg)} ms, p50 ${ms(k6.overall.p50)} ms, p95 ${ms(k6.overall.p95)} ms, p99 ${ms(k6.overall.p99)} ms, ok ${k6.overall.outcomes.ok}, 5xx ${k6.overall.outcomes.server_error}, no response ${k6.overall.outcomes.no_response}, dropped ${k6.overall.dropped} (latency over successful responses)`,
     '',
     '## CPU vs waiting (per request, measured phase)',
@@ -153,6 +150,8 @@ const toMarkdown = ({ meta, k6, api, db, statements, cpu, balance }) => {
 
 const main = async () => {
   const { sha, dirty, startedAt, runDir, image, network } = prepareRun('profile');
+  const cpuBefore = checkCpu(image, 'before the run');
+  log(`CPU check before the run: ${cpuBefore} ms`);
   chmodSync(runDir, 0o777);
   const postgresContainer = run('docker', ['compose', 'ps', '--format', '{{.Name}}', 'postgres']);
 
@@ -216,6 +215,8 @@ const main = async () => {
       ).rows[0].total,
     );
 
+    const cpuAfter = checkCpu(image, 'after the run');
+    log(`CPU check after the run: ${cpuAfter} ms`);
     log('stopping the API (SIGTERM) to flush the CPU profile');
     stopApi();
     const profilePath = join(runDir, PROFILE_NAME);
@@ -237,7 +238,7 @@ const main = async () => {
       restMs: Math.max(0, latencyMs - apiCpuMs - dbMs),
     };
 
-    const meta = { startedAt, version, dirty, image };
+    const meta = { startedAt, version, dirty, image, cpu: { before: cpuBefore, after: cpuAfter } };
     const report = { meta, k6, api, db: postgres, statements, cpu, balance };
     writeFileSync(join(runDir, 'report.json'), JSON.stringify(report, null, 2));
     const markdown = toMarkdown(report);

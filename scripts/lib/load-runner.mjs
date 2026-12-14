@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
+import { performance } from 'node:perf_hooks';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 if (existsSync('.env')) {
@@ -126,7 +127,50 @@ export const assertVersion = async (sha) => {
   return version;
 };
 
+const K6_GRACEFUL_STOP_SECONDS = 30;
+export const REPEAT_SLACK_SECONDS = Number(env.LOAD_REPEAT_SLACK_SECONDS ?? 60);
+export const CPU_CHECK_MAX_MS = Number(env.LOAD_CPU_CHECK_MAX_MS ?? 1500);
+const CPU_CHECK_SCRIPT =
+  'const s=performance.now();let x=0;for(let i=0;i<2e8;i++)x+=i;process.stdout.write(String(Math.round(performance.now()-s)))';
+
+export const durationSeconds = (value) => {
+  const match = /^(\d+)(ms|s|m)$/.exec(value);
+  if (!match) {
+    throw new Error(`Unsupported duration "${value}", expected e.g. 30s or 2m`);
+  }
+  const amount = Number(match[1]);
+  return match[2] === 'm' ? amount * 60 : match[2] === 's' ? amount : amount / 1000;
+};
+
+export const checkCpu = (image, when) => {
+  const elapsedMs = Number(
+    run('docker', [
+      'run',
+      '--rm',
+      '--cpus',
+      CPUS,
+      '--entrypoint',
+      'node',
+      image,
+      '-e',
+      CPU_CHECK_SCRIPT,
+    ]),
+  );
+  if (!(elapsedMs <= CPU_CHECK_MAX_MS)) {
+    throw new Error(
+      `CPU check ${when}: the 2e8-iteration loop took ${elapsedMs} ms (limit ${CPU_CHECK_MAX_MS} ms); the host is throttled, so the results would not be comparable`,
+    );
+  }
+  return elapsedMs;
+};
+
 export const runK6 = ({ network, runDir, profile, rate, duration, warmup, name }) => {
+  const plannedSeconds =
+    durationSeconds(warmup) +
+    durationSeconds(duration) +
+    K6_GRACEFUL_STOP_SECONDS +
+    REPEAT_SLACK_SECONDS;
+  const startedAt = performance.now();
   execFileSync(
     'docker',
     [
@@ -160,7 +204,13 @@ export const runK6 = ({ network, runDir, profile, rate, duration, warmup, name }
     ],
     { stdio: 'inherit' },
   );
-  return JSON.parse(readFileSync(join(runDir, name), 'utf8'));
+  const wallSeconds = Math.round((performance.now() - startedAt) / 1000);
+  if (wallSeconds > plannedSeconds) {
+    throw new Error(
+      `${name} took ${wallSeconds} s, planned at most ${plannedSeconds} s: the host was suspended or throttled, so the repeat is discarded`,
+    );
+  }
+  return { ...JSON.parse(readFileSync(join(runDir, name), 'utf8')), wallSeconds };
 };
 
 export const ms = (value) => (value === null || value === undefined ? 'n/a' : value.toFixed(1));
